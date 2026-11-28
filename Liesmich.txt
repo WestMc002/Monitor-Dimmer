@@ -5,6 +5,12 @@ Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
 Eigenschaften > Details der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.87.2026.1128 Sicherheit: Skripte, die eine bestätigte Aktion aufruft,
+                 liest die Prüfung mit einem einzigen Zugriff und höchstens
+                 1 MB (vorher Größe und Inhalt getrennt gelesen); auch der
+                 Prüfwert liest Skripte nur bis 1 MB, ein größeres Skript
+                 gilt als nicht prüfbar und verhindert die Freigabe (andere
+                 Dateien wie Programme: höchstens 256 MB)
   2.86.2026.1126 Sicherheit: Von sich aus (beim Start, beim Prüfen der
                  Aktionen und in der Spieleliste) liest Monitor Dimmer nur
                  noch lokale Dateien ohne Umleitung; Netzwerkpfade und Pfade

@@ -610,16 +610,20 @@ namespace MonitorDimmer
                     bool missing;
                     if (!SafeToTouch(f, out missing)) return "Skript " + name + " liegt im Netzwerk oder hinter einer Verknüpfung und wird nicht geprüft";
                     if (missing || !File.Exists(f)) continue;
-                    if (new FileInfo(f).Length > 1024 * 1024) return "Skript " + name + " ist zu groß für die Prüfung (höchstens 1 MB)";
+                    // einmal öffnen und beim Lesen begrenzen (nicht erst die Größe prüfen und dann neu öffnen)
+                    string text = ReadLimited(f, ScriptLimit);
+                    if (text == null) return "Skript " + name + " ist zu groß für die Prüfung (höchstens 1 MB)";
                     if (ext == ".ps1")
                     {
-                        string r = Ps1Script(File.ReadAllText(f));
+                        string r = Ps1Script(text);
                         if (r != null) return "Skript " + name + ", " + r;
                         continue;
                     }
                     int n = 0, first = 0;
                     var logical = new StringBuilder();
-                    foreach (string line in File.ReadAllLines(f))
+                    var reader = new StringReader(text);
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
                     {
                         n++;
                         if (logical.Length == 0) first = n;
@@ -981,6 +985,36 @@ namespace MonitorDimmer
             return false;
         }
 
+        /// <summary>Datei über der Prüfgrenze: nicht prüfbar, verhindert die Freigabe.</summary>
+        private sealed class ScriptTooLargeException : Exception
+        {
+            public ScriptTooLargeException(string name, string limit)
+                : base("Die Datei „" + name + "“ ist zu groß für die Prüfung (höchstens " + limit + ") und damit nicht prüfbar.") { }
+        }
+
+        /// <summary>Höchstgröße anderer Dateien (z. B. Programme) für den Prüfwert (256 MiB).</summary>
+        private const long FileLimit = 256L * 1024 * 1024;
+
+        /// <summary>Höchstgröße eines Skripts für die Prüfung (1 MiB).</summary>
+        private const int ScriptLimit = 1024 * 1024;
+
+        /// <summary>
+        /// Datei einmal öffnen und aus demselben Stream höchstens max + 1 Bytes lesen; mehr als max = null (zu groß).
+        /// Kodierung wie File.ReadAllText (UTF-8, Byte-Order-Mark wird erkannt).
+        /// </summary>
+        private static string ReadLimited(string path, int max)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var buf = new byte[max + 1];
+                int n = 0, k;
+                while (n < buf.Length && (k = fs.Read(buf, n, buf.Length - n)) > 0) n += k;
+                if (n > max) return null;
+                using (var reader = new StreamReader(new MemoryStream(buf, 0, n), Encoding.UTF8, true))
+                    return reader.ReadToEnd();
+            }
+        }
+
         private static string FileHash(string path)
         {
             try
@@ -989,10 +1023,36 @@ namespace MonitorDimmer
                 if (!SafeToTouch(path, out missing)) return "nicht lokal"; // Netzwerk oder Umleitung: nicht von selbst lesen
                 var fi = new FileInfo(path);
                 if (missing || !fi.Exists) return "fehlt";
+                string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+                bool script = ext == ".bat" || ext == ".cmd" || ext == ".ps1";
                 using (var sha = SHA256.Create())
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                    return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "");
+                {
+                    if (!script)
+                    {
+                        // andere Dateien (z. B. Programme): stückweise, höchstens 256 MiB; größer = nicht prüfbar
+                        var chunk = new byte[81920];
+                        long total = 0;
+                        int r;
+                        while ((r = fs.Read(chunk, 0, chunk.Length)) > 0)
+                        {
+                            total += r;
+                            if (total > FileLimit) throw new ScriptTooLargeException(Path.GetFileName(path), "256 MB");
+                            sha.TransformBlock(chunk, 0, r, null, 0);
+                        }
+                        sha.TransformFinalBlock(chunk, 0, 0);
+                        return BitConverter.ToString(sha.Hash).Replace("-", "");
+                    }
+                    // Skripte: dieselbe Grenze wie bei der Skriptprüfung (1 MiB), aus demselben Stream begrenzt gelesen.
+                    // Größer = nicht prüfbar: keine Freigabe (Speichern meldet es, beim Laden gilt der Prüfwert als ungültig)
+                    var buf = new byte[ScriptLimit + 1];
+                    int n = 0, k;
+                    while (n < buf.Length && (k = fs.Read(buf, n, buf.Length - n)) > 0) n += k;
+                    if (n > ScriptLimit) throw new ScriptTooLargeException(Path.GetFileName(path), "1 MB");
+                    return BitConverter.ToString(sha.ComputeHash(buf, 0, n)).Replace("-", "");
+                }
             }
+            catch (ScriptTooLargeException) { throw; }
             catch (Exception ex) { return "unlesbar:" + ex.GetType().Name; }
         }
 
