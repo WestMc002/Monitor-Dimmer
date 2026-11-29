@@ -226,8 +226,10 @@ namespace MonitorDimmer
                 if (Demo.Active) return true; // Screenshots: immer ausgeklappt
                 try
                 {
-                    if (System.IO.File.Exists(WindowSettings))
-                        foreach (var line in System.IO.File.ReadAllLines(WindowSettings))
+                    string[] lines = System.IO.File.Exists(WindowSettings)
+                        ? SafeIo.ReadLines(WindowSettings, SafeIo.SmallFile, System.Text.Encoding.UTF8) : null;
+                    if (lines != null)
+                        foreach (var line in lines)
                             if (line.Trim().Equals("navpinned=false", StringComparison.OrdinalIgnoreCase)) return false;
                 }
                 catch { }

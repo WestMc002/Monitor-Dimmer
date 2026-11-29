@@ -665,6 +665,9 @@ namespace MonitorDimmer
         /// <summary>Zeitlimit für Regex-Abgleiche auf den alten Skripten (fremde Daten).</summary>
         private static readonly TimeSpan RxLimit = TimeSpan.FromMilliseconds(250);
 
+        /// <summary>Höchstgröße eines alten Skripts für den Import (1 MiB).</summary>
+        private const int ScriptLimit = 1024 * 1024;
+
         /// <summary>Liefert die Aktionen aus allen Skripten dieses Typs; unbekannte Zeilen werden "Befehl ausführen".</summary>
         public static List<ActionDef> Import(DimmingProfile p, string type, string resourcesFolder, List<string> notes)
         {
@@ -685,7 +688,14 @@ namespace MonitorDimmer
                 }
                 var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 int lineNo = 0;
-                foreach (var raw in File.ReadAllLines(bat, Encoding.GetEncoding(850)))
+                // einmal öffnen, Grenze (1 MiB) beim Lesen; größer = nicht übernehmen
+                string[] batLines = SafeIo.ReadLines(bat, ScriptLimit, Encoding.GetEncoding(850));
+                if (batLines == null)
+                {
+                    notes.Add(Path.GetFileName(bat) + " nicht übernommen (größer als 1 MiB)");
+                    continue;
+                }
+                foreach (var raw in batLines)
                 {
                     lineNo++;
                     string line = raw.Trim();
@@ -849,7 +859,9 @@ namespace MonitorDimmer
                 bool owned = false;
                 try
                 {
-                    mutex = new Mutex(false, MutexName(path));
+                    bool createdNew;
+                    mutex = Program.UserMutex(MutexName(path), false, true, out createdNew);
+                    if (mutex == null) { Log.Warn("Beendete Programme: Sperre nicht zugänglich, nichts geändert"); return; }
                     try { owned = mutex.WaitOne(10000); }
                     catch (AbandonedMutexException) { owned = true; }
                     if (!owned) { Log.Warn("Beendete Programme: Datei gerade gesperrt, nichts geändert"); return; }
@@ -888,13 +900,14 @@ namespace MonitorDimmer
             dirty = false;
             var list = new List<Entry>();
             if (!File.Exists(path)) return list;
-            if (new FileInfo(path).Length > MaxFileSize)
+            string[] lines = SafeIo.ReadLines(path, (int)MaxFileSize, Encoding.UTF8); // einmal öffnen, Grenze beim Lesen
+            if (lines == null)
             {
                 Log.Warn("Beendete Programme: Datei zu groß, wird verworfen");
                 dirty = true;
                 return list;
             }
-            foreach (var line in File.ReadAllLines(path, Encoding.UTF8))
+            foreach (var line in lines)
             {
                 var f = line.Split('\t');
                 if (f.Length < 3) { dirty = true; continue; }

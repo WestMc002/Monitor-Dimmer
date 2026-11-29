@@ -5,6 +5,14 @@ Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
 Eigenschaften > Details der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.89.2026.1129 Sicherheit: Steuer- und Einstellungsdateien (Merker,
+                 Journal, Einstellungen, Konfiguration, Skript-Import)
+                 werden mit einem einzigen Zugriff und begrenzter Größe
+                 gelesen; der Temp-Ordner wird nie mit Adminrechten und
+                 nur ohne Umleitung aufgeräumt. Fehler behoben: Ein
+                 normaler Start neben der Autostart-Instanz mit
+                 Adminrechten stürzte ab, jetzt kommt der Hinweis
+                 „läuft bereits“
   2.87.2026.1128 Sicherheit: Skripte, die eine bestätigte Aktion aufruft,
                  liest die Prüfung mit einem einzigen Zugriff und höchstens
                  1 MB (vorher Größe und Inhalt getrennt gelesen); auch der

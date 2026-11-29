@@ -362,7 +362,9 @@ namespace MonitorDimmer
             try
             {
                 if (!File.Exists(_mapFile)) return map;
-                foreach (string line in File.ReadAllLines(_mapFile))
+                string[] lines = SafeIo.ReadLines(_mapFile, SafeIo.SmallFile, Encoding.UTF8); // einmal öffnen, Grenze beim Lesen
+                if (lines == null) return map;
+                foreach (string line in lines)
                 {
                     int eq = line.IndexOf('=');
                     int handle;

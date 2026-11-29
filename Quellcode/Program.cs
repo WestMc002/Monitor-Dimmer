@@ -58,13 +58,28 @@ namespace MonitorDimmer
             }
 
             bool created;
-            using (var mutex = new Mutex(true, "Local\\MonitorDimmer_" + configName, out created))
+            string mutexName = "Local\\MonitorDimmer_" + configName;
+            Mutex mutex = UserMutex(mutexName, true, false, out created);
+            try
             {
                 if (!created && TrayApp.AfterUpdate)
                 {
-                    // Neustart nach dem Update: warten, bis die alte Version ihren Mutex freigegeben hat
-                    try { created = mutex.WaitOne(30000); }
-                    catch (AbandonedMutexException) { created = true; }
+                    // Neustart nach dem Update: warten, bis die alte Version ihren Mutex freigegeben hat (höchstens
+                    // 30 s; lässt er sich nicht öffnen, alle 200 ms erneut versuchen)
+                    DateTime until = DateTime.UtcNow.AddSeconds(30);
+                    while (!created && DateTime.UtcNow < until)
+                    {
+                        if (mutex != null)
+                        {
+                            try { created = mutex.WaitOne(200); }
+                            catch (AbandonedMutexException) { created = true; }
+                        }
+                        else
+                        {
+                            Thread.Sleep(200);
+                            mutex = UserMutex(mutexName, true, false, out created);
+                        }
+                    }
                 }
                 if (!created)
                 {
@@ -97,6 +112,40 @@ namespace MonitorDimmer
                     return;
                 }
                 Application.Run(_app);
+            }
+            finally
+            {
+                if (mutex != null) mutex.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Mutex mit Zugriffsrecht für das eigene Benutzerkonto: Läuft Monitor Dimmer mit Adminrechten (Autostart-Aufgabe),
+        /// darf ein normaler Start ihn trotzdem öffnen, statt mit UnauthorizedAccessException abzustürzen (Vorbild
+        /// Sync Pilot, Ipc.Mutex). Gehört er einem Prozess mit Adminrechten oder einer älteren Version ohne Freigabe,
+        /// wird er nur zum Warten und Freigeben geöffnet (created = false); mustRelease = false: notfalls nur zum Warten.
+        /// Geht auch das nicht, null.
+        /// </summary>
+        internal static Mutex UserMutex(string name, bool initiallyOwned, bool mustRelease, out bool created)
+        {
+            created = false;
+            try
+            {
+                var security = new System.Security.AccessControl.MutexSecurity();
+                var user = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+                if (user != null)
+                    security.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(user,
+                        System.Security.AccessControl.MutexRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+                return new Mutex(initiallyOwned, name, out created, security);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                created = false;
+                try { return Mutex.OpenExisting(name, System.Security.AccessControl.MutexRights.Synchronize | System.Security.AccessControl.MutexRights.Modify); }
+                catch (Exception) { }
+                if (mustRelease) return null;
+                try { return Mutex.OpenExisting(name, System.Security.AccessControl.MutexRights.Synchronize); }
+                catch (Exception) { return null; }
             }
         }
 

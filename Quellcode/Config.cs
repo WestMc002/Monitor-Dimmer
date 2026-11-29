@@ -215,7 +215,7 @@ namespace MonitorDimmer
 
         public static AppConfig Load(string path)
         {
-            var doc = XDocument.Load(path, LoadOptions.None);
+            var doc = SafeIo.LoadXml(path, LoadOptions.None);
             var root = doc.Root;
             var cfg = new AppConfig();
             cfg.FilePath = path;
@@ -343,7 +343,7 @@ namespace MonitorDimmer
         /// <summary>Liest die Programmpfade eines Profils direkt aus der Datei.</summary>
         public static List<string> ReadProcessPaths(string configPath, string profileName)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.None);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.None);
             var pe = FindProfileElement(doc, profileName);
             var list = Child(pe, "ProcessExecutableFilePaths");
             if (list == null) return new List<string>();
@@ -364,7 +364,7 @@ namespace MonitorDimmer
         /// </summary>
         public static void SetProcessPaths(string configPath, string profileName, IEnumerable<string> paths)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.PreserveWhitespace);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
             var pe = FindProfileElement(doc, profileName);
             XNamespace ns = pe.Name.Namespace;
             string pIndent = GetIndent(pe);
@@ -407,7 +407,7 @@ namespace MonitorDimmer
         /// <summary>Schreibt den Abschnitt &lt;Hotkeys&gt; neu (vorher Sicherung in Configurations\Sicherungen).</summary>
         public static void SetHotkeys(string configPath, IEnumerable<HotkeyDef> hotkeys)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.PreserveWhitespace);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var newList = new XElement(ns + "Hotkeys");
@@ -436,7 +436,7 @@ namespace MonitorDimmer
         /// <summary>Setzt eine einfache Einstellung direkt unter dem Wurzelelement, z. B. SmoothTransition (vorher Sicherung).</summary>
         public static void SetRootValue(string configPath, string name, string value)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.PreserveWhitespace);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var el = Child(root, name);
@@ -448,7 +448,7 @@ namespace MonitorDimmer
         /// <summary>Schreibt den Zeitplan (&lt;Schedule&gt;, vorher Sicherung).</summary>
         public static void SetSchedule(string configPath, ScheduleDef schedule)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.PreserveWhitespace);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var el = new XElement(ns + "Schedule",
@@ -486,7 +486,7 @@ namespace MonitorDimmer
         /// </summary>
         public static void SetActions(string configPath, IEnumerable<DimmingProfile> profiles, ICollection<string> removeHandlers)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.PreserveWhitespace);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var profilesEl = Child(root, "DimmingProfiles");
@@ -536,7 +536,7 @@ namespace MonitorDimmer
         /// <summary>Merkt Spielordner, die bei "Neue suchen" nicht mehr vorgeschlagen werden (vor DimmingProfiles).</summary>
         public static void AddIgnoredFolders(string configPath, IEnumerable<string> folders)
         {
-            var doc = XDocument.Load(configPath, LoadOptions.PreserveWhitespace);
+            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var list = Child(root, "IgnoredGameFolders");
@@ -669,7 +669,8 @@ namespace MonitorDimmer
                 Directory.CreateDirectory(dir);
                 MigrateOldBak(configPath, dir);
 
-                byte[] current = File.ReadAllBytes(configPath);
+                byte[] current = SafeIo.ReadBytes(configPath, SafeIo.ConfigFile); // einmal öffnen, Grenze beim Lesen
+                if (current == null) { Log.Warn("Sicherung übersprungen: Konfiguration größer als 16 MiB"); return null; }
                 string newest = List(configPath).FirstOrDefault();
                 if (newest != null && SameContent(newest, current)) return newest;
 
@@ -714,9 +715,8 @@ namespace MonitorDimmer
         {
             try
             {
-                var fi = new FileInfo(file);
-                if (fi.Length != data.Length) return false;
-                return File.ReadAllBytes(file).SequenceEqual(data);
+                byte[] other = SafeIo.ReadBytes(file, data.Length); // größer als die Vergleichsdaten = verschieden
+                return other != null && other.SequenceEqual(data);
             }
             catch { return false; }
         }

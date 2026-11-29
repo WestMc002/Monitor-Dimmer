@@ -866,7 +866,7 @@ namespace MonitorDimmer
             foreach (string dir in PendingDirs())
             {
                 bool temp = dir.StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-                if (temp && (new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (temp && !TempCleanupAllowed(dir)) continue; // nie mit Adminrechten, nur lokal ohne Umleitung
                 if (!temp && !(Autostart.IsElevated && IsProtectedWork(dir))) continue;
                 if (!NothingToRestore(dir)) continue;
                 try
@@ -876,7 +876,19 @@ namespace MonitorDimmer
                 }
                 catch { }
             }
-            if (Directory.Exists(Folder)) CleanOldAttempts();
+            if (Directory.Exists(Folder) && TempCleanupAllowed(Folder)) CleanOldAttempts();
+        }
+
+        /// <summary>
+        /// Aufräumen im Temp-Ordner (globale Vorgabe „Automatische Dateizugriffe“, Vorbild RDP Pilot, SafeToTouch): nie mit
+        /// Adminrechten (der Temp-Ordner gehört dem Benutzer und könnte umgelenkt sein) und nur für lokale Pfade ohne
+        /// Umleitung (kein Reparse Point, kein OneDrive, kein Netzwerk). Im Zweifel nein.
+        /// </summary>
+        static bool TempCleanupAllowed(string path)
+        {
+            if (Autostart.IsElevated) return false;
+            bool missing;
+            return ActionSeal.SafeToTouch(path, out missing) && !missing;
         }
 
         /// <summary>
@@ -920,9 +932,10 @@ namespace MonitorDimmer
             try
             {
                 string marker = Path.Combine(dir, PendingMarker);
-                if (new FileInfo(marker).Length > 4096) return MarkerKind.Unknown;
+                string[] raw = SafeIo.ReadLines(marker, 4096, Encoding.UTF8); // einmal öffnen, Grenze beim Lesen
+                if (raw == null) return MarkerKind.Unknown;
                 List<string> lines = new List<string>();
-                foreach (string l in File.ReadAllLines(marker, Encoding.UTF8))
+                foreach (string l in raw)
                 {
                     string t = l.Trim().TrimStart('﻿');
                     if (t.Length > 0) lines.Add(t);
@@ -977,9 +990,9 @@ namespace MonitorDimmer
             MarkerKind kind = ReadMarker(dir);
             if (kind == MarkerKind.Unknown) return false;
             string journal = Path.Combine(dir, "Wiederherstellung.txt");
-            if (!File.Exists(journal) || new FileInfo(journal).Length > 64 * 1024) return false;
-            string[] lines = File.ReadAllLines(journal, Encoding.UTF8);
-            if (lines.Length < 2 || !(lines[0].StartsWith("Monitor Dimmer ", StringComparison.Ordinal) || lines[0].StartsWith("Monitor-Dimmer-Update ", StringComparison.Ordinal)) ||
+            if (!File.Exists(journal)) return false;
+            string[] lines = SafeIo.ReadLines(journal, 64 * 1024, Encoding.UTF8); // einmal öffnen, Grenze beim Lesen
+            if (lines == null || lines.Length < 2 || !(lines[0].StartsWith("Monitor Dimmer ", StringComparison.Ordinal) || lines[0].StartsWith("Monitor-Dimmer-Update ", StringComparison.Ordinal)) ||
                 !lines[0].EndsWith(" - Wiederherstellungsjournal", StringComparison.Ordinal)) return false;
             bool format2 = kind == MarkerKind.Format2;
             bool formatReady = !format2 && Array.IndexOf(lines, "Bereit") >= 0;
@@ -1205,14 +1218,14 @@ namespace MonitorDimmer
                 foreach (string dir in Directory.GetDirectories(Folder))
                 {
                     DirectoryInfo di = new DirectoryInfo(dir);
-                    if ((di.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((di.Attributes & FileAttributes.ReparsePoint) != 0 || !TempCleanupAllowed(dir)) continue;
                     if (File.Exists(Path.Combine(dir, PendingMarker))) continue; // Wiederherstellung offen: nie automatisch löschen
                     if (di.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)) try { di.Delete(true); } catch { }
                 }
                 foreach (string pattern in new string[] { "Reparatur-Skript-*.txt", TargetId + "-*.start", TargetId + "-*.bereit",
                     TargetId + "-*.freigabe", TargetId + "-*.empfangen", TargetId + "-*.tmp", "Update-" + TargetId + "-*.log" })
                     foreach (string f in Directory.GetFiles(Folder, pattern))
-                        try { if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f); } catch { }
+                        try { if (TempCleanupAllowed(f) && File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f); } catch { }
             }
             catch { }
         }
@@ -1288,7 +1301,9 @@ namespace MonitorDimmer
             try
             {
                 if (!File.Exists(SettingsFile)) return null;
-                foreach (var line in File.ReadAllLines(SettingsFile, Encoding.UTF8))
+                string[] lines = SafeIo.ReadLines(SettingsFile, SafeIo.SmallFile, Encoding.UTF8);
+                if (lines == null) return null;
+                foreach (var line in lines)
                 {
                     int i = line.IndexOf('=');
                     if (i > 0 && string.Equals(line.Substring(0, i).Trim(), key, StringComparison.OrdinalIgnoreCase)) return line.Substring(i + 1).Trim();
@@ -1989,6 +2004,24 @@ function Match-Rx([string]$s, [string]$p) {
   for ($k = 0; $k -lt $m.Groups.Count; $k++) { $g[$k] = $m.Groups[$k].Value }
   return $g
 }
+# Zeilen begrenzt lesen (Merker, Journal): einmal oeffnen, hoechstens $max + 1 Bytes aus demselben Stream, mehr = $tooBig
+# (nicht erst die Laenge pruefen und dann neu oeffnen). Kodierung wie ReadAllLines (UTF-8, Byte-Order-Mark wird erkannt).
+function Read-Lines([string]$p, [int]$max, [string]$tooBig) {
+  $fs = [System.IO.File]::Open($p, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+  try {
+    $b = New-Object byte[] ($max + 1)
+    $n = 0
+    while ($n -le $max) { $k = $fs.Read($b, $n, $max + 1 - $n); if ($k -le 0) { break }; $n += $k }
+  } finally { $fs.Dispose() }
+  if ($n -gt $max) { throw $tooBig }
+  $ms = New-Object System.IO.MemoryStream -ArgumentList $b, 0, $n
+  $sr = New-Object System.IO.StreamReader -ArgumentList $ms, ([System.Text.Encoding]::UTF8), $true
+  try { $t = $sr.ReadToEnd() } finally { $sr.Dispose() }
+  $lr = New-Object System.IO.StringReader -ArgumentList $t
+  $out = New-Object System.Collections.Generic.List[string]
+  while ($null -ne ($l = $lr.ReadLine())) { $out.Add($l) }
+  return ,$out.ToArray()
+}
 $result = $null
 $noRestart = $false
 $haveLock = $false
@@ -2076,9 +2109,9 @@ try {
   $noRestart = $true
   $markerFile = Join-Path $Work 'Wiederherstellung-offen'
   Assert-Protected $markerFile
-  if ((Get-Item -LiteralPath $markerFile).Length -gt 4096) { throw 'Der Status ist zu gross.' }
   $altDir = Join-Path $Work 'Alt'
-  $mlines = @([System.IO.File]::ReadAllLines($markerFile) | ForEach-Object { $_.Trim().TrimStart([char]0xFEFF) } | Where-Object { $_.Length -gt 0 })
+  $mraw = Read-Lines $markerFile 4096 'Der Status ist zu gross.'
+  $mlines = @($mraw | ForEach-Object { $_.Trim().TrimStart([char]0xFEFF) } | Where-Object { $_.Length -gt 0 })
   if ($mlines.Count -eq 2 -and $mlines[0] -ceq 'Journalformat 2' -and $mlines[1] -eq $altDir) { $format2 = $true }
   elseif ($mlines.Count -eq 1 -and $mlines[0] -eq $altDir) { $format2 = $false }
   else { throw 'Der Status ist nicht lesbar.' }
@@ -2086,10 +2119,9 @@ try {
   $keywords = '^(Bereit$|Journalformat 2$|Geplant |Vorher |Ersetzt )'
   if (-not (Test-Path -LiteralPath $journal -PathType Leaf)) { throw 'Das Wiederherstellungsjournal fehlt.' }
   Assert-Protected $journal
-  if ((Get-Item -LiteralPath $journal).Length -gt 65536) { throw 'Das Wiederherstellungsjournal ist zu gross.' }
   if (Test-Path -LiteralPath $altDir) { Assert-Protected $altDir }
   $workTrusted = $true
-  $lines = [System.IO.File]::ReadAllLines($journal)
+  $lines = Read-Lines $journal 65536 'Das Wiederherstellungsjournal ist zu gross.'
   if ($lines.Count -lt 2 -or -not ($lines[0].StartsWith('Monitor Dimmer ') -or $lines[0].StartsWith('Monitor-Dimmer-Update ')) -or -not $lines[0].EndsWith(' - Wiederherstellungsjournal')) { throw 'Das Journal ist nicht lesbar.' }
   $format155 = (-not $format2) -and ($lines -ccontains 'Bereit')
   $withHash = $format2 -or $format155
