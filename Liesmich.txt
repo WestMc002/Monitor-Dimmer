@@ -5,6 +5,13 @@ Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
 Eigenschaften > Details der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.90.2026.1129 Sicherheit: Programme und Internetseiten startet Monitor
+                 Dimmer mit Adminrechten jetzt über die Windows-Oberfläche
+                 (wie ein Doppelklick) statt über eine Kopie ihrer Rechte;
+                 die Prüfung von Skripten lehnt "for /f ... in ('...')"
+                 immer ab und prüft den Befehl hinter FORFILES /C. Fehler
+                 behoben: Skripte mit Umleitungen wie >nul galten teils
+                 fälschlich als nicht prüfbar
   2.89.2026.1129 Sicherheit: Steuer- und Einstellungsdateien (Merker,
                  Journal, Einstellungen, Konfiguration, Skript-Import)
                  werden mit einem einzigen Zugriff und begrenzter Größe
@@ -378,7 +385,10 @@ WAS IST NEU
   stehen verschlüsselt darin (nur für dieses Benutzerkonto lesbar) und
   nicht im Protokoll. Store-Apps (z. B. Smartphone-Link) startet Windows selbst.
   Programme werden immer ohne Adminrechte gestartet (wie aus dem Startmenü),
-  auch wenn der Monitor Dimmer mit Adminrechten läuft.
+  auch wenn der Monitor Dimmer mit Adminrechten läuft: Dann startet sie die
+  Windows-Oberfläche (Explorer), aber nur, wenn diese selbst ohne
+  Adminrechte und im eigenen Benutzerkonto läuft - sonst kommt eine
+  Fehlermeldung, und das Programm startet nicht.
   Prüfung: Aktionen mit Fehler stehen rot in der Liste (exe-Datei fehlt,
   Aufgabe oder Energiesparplan gibt es nicht), Hinweise gelb (Dienst nicht
   vorhanden - wird übersprungen, Audiogerät gerade nicht angeschlossen).
@@ -508,10 +518,13 @@ aber unter %LOCALAPPDATA% und lässt sich von jedem Programm ändern. Deshalb:
   Skriptargument (-Command, -File ...), jeder Start von cmd /d vor /c - und
   zwar beim jeweiligen Aufruf (direkt, mit & bzw. Pfad, nach if, nach
   "for ... do" oder mit Start-Process, dort nur in -ArgumentList).
-  Ausgenommen ist der Befehl in "for /f ... in ('...')": Ihn startet cmd
-  intern, die Optionen lassen sich keinem Aufruf zuordnen - eine Shell darin
-  läuft nie mit Adminrechten, auch nicht mit -NoProfile bzw. /d (die Meldung
-  sagt das so). Ergebnis besser über eine eigene Zeile oder Datei weitergeben. .bat/.cmd werden
+  "for /f ... in ('...')" (mit usebackq auch "in (`...`)") läuft mit
+  Adminrechten nie: cmd startet den Befehl darin intern ohne /d, also mit
+  AutoRun. Dateien und Zeichenketten im in-Teil sind erlaubt - die Ausgabe
+  also vorher in eine Datei schreiben und diese mit "for /f ... in (datei)"
+  lesen. FORFILES braucht /C; der Befehl dahinter wird wie eine eigene Zeile
+  geprüft (also /C "cmd /d /c ..."), Zeichen als 0xHH-Code darin gelten als
+  nicht prüfbar. .bat/.cmd werden
   zeilenweise geprüft (Zeilen mit ^ am Ende zusammen), .ps1 mit dem
   PowerShell-Parser von Windows als Ganzes, also auch Aufrufe über mehrere
   Zeilen. Bloße Nennungen (Get-Process powershell, Write-Host "...", throw)

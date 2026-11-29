@@ -442,14 +442,37 @@ namespace MonitorDimmer
             catch (RegexMatchTimeoutException) { return RxTimeoutReason; }
         }
 
+        /// <summary>
+        /// „for /f … in ('befehl')“ (mit usebackq auch „in (`befehl`)“) startet den Befehl in einer weiteren
+        /// Eingabeaufforderung ohne /d, also mit dem AutoRun-Eintrag, den jedes Programm ändern kann. Deshalb mit
+        /// Adminrechten immer abgelehnt; Dateien und Zeichenketten im in-Teil bleiben erlaubt (globale Vorgabe vom
+        /// 29.11.2026, Vorbild Sync Pilot, JobSeal.ForFCommand). null = in Ordnung, sonst der Grund.
+        /// </summary>
+        private static string ForFCommand(string lower)
+        {
+            foreach (Match m in Regex.Matches(lower, @"(?<![a-z0-9_%])for\s+/f(?![a-z0-9_])([^(]*?)(?<![a-z0-9_])in\s*\(\s*(['`])", RegexOptions.None, RxTimeout))
+            {
+                bool backtick = m.Groups[2].Value == "`";
+                if (!backtick || m.Groups[1].Value.Contains("usebackq"))
+                    return "„for /f … in (" + (backtick ? "`…`" : "'…'") + ")“ startet den Befehl in einer weiteren Eingabeaufforderung ohne /d (mit AutoRun) und läuft deshalb nicht mit Adminrechten. Bitte die Ausgabe vorher in eine Datei schreiben und diese mit „for /f … in (datei)“ lesen";
+            }
+            return null;
+        }
+
         private static string ProfileShellCore(string cmd)
         {
             if (string.IsNullOrEmpty(cmd)) return null;
+            string forF = ForFCommand(Environment.ExpandEnvironmentVariables(cmd).ToLowerInvariant().Replace("^", ""));
+            if (forF != null) return forF;
             const string Reason = "PowerShell läuft mit Adminrechten nur mit -NoProfile bei jedem Aufruf (sonst lädt es Profilskripte, die jedes Programm ändern kann)";
             var words = Words(Environment.ExpandEnvironmentVariables(cmd));
             bool commandNext = true, inShell = false, noProfile = false, scriptStarted = false, skipValue = false, afterStart = false;
             int shells = 0, cmds = 0; // geprüfte PowerShell- bzw. cmd-Aufrufe
             bool nestedCmd = false, cmdHasD = false;
+            // FORFILES: der Befehl hinter /C wird wie eine eigene Zeile geprüft; ohne /C startet FORFILES selbst „cmd /c“
+            // (ohne /d). 0xHH-Escapes im Befehl lassen sich nicht sicher lesen und gelten als nicht prüfbar.
+            bool forFiles = false, forFilesC = false, forFilesValue = false;
+            const string ForFilesReason = "FORFILES ohne /C startet intern „cmd /c“ ohne /d (mit AutoRun) und läuft deshalb nicht mit Adminrechten. Bitte /C \"cmd /d /c …\" angeben";
             int ifCond = 0;        // if-Bedingung: 1 = Anfang, 2 = linker Wert gelesen, 3 = noch ein Wert, dann Befehl
             bool forLoop = false;  // for … do: nach „do“ folgt ein Befehl
             const string CmdReason = "Eine weitere Eingabeaufforderung (cmd) läuft mit Adminrechten nur mit /d vor /c (sonst führt sie den AutoRun-Eintrag aus, den jedes Programm ändern kann)";
@@ -460,6 +483,8 @@ namespace MonitorDimmer
                 {
                     if (fail()) return Reason;
                     if (nestedCmd && !cmdHasD) return CmdReason;
+                    if (forFiles && !forFilesC) return ForFilesReason;
+                    forFiles = false; forFilesC = false; forFilesValue = false;
                     commandNext = true; inShell = false; noProfile = false; scriptStarted = false; skipValue = false; afterStart = false; nestedCmd = false; cmdHasD = false;
                     ifCond = 0; forLoop = false;
                     continue;
@@ -505,7 +530,7 @@ namespace MonitorDimmer
                     if (afterStart && raw.StartsWith("\"")) { afterStart = false; continue; }
                     if (w.Length == 0 || w.Equals("call", StringComparison.OrdinalIgnoreCase) || w.StartsWith("/")) continue;
                     commandNext = false;
-                    string name = Path.GetFileName(w.TrimEnd(')').Replace('/', '\\')).ToLowerInvariant();
+                    string name = LastPart(w.TrimEnd(')')).ToLowerInvariant();
                     // start x.bat öffnet eine neue Eingabeaufforderung ohne /d
                     if (afterStart && (name.EndsWith(".bat") || name.EndsWith(".cmd"))) return CmdReason;
                     afterStart = false;
@@ -513,6 +538,29 @@ namespace MonitorDimmer
                     if (inShell) shells++;
                     // cmd /c bzw. /k: danach folgt wieder ein Befehl
                     if (name == "cmd" || name == "cmd.exe") { nestedCmd = true; cmdHasD = false; cmds++; }
+                    if (name == "forfiles" || name == "forfiles.exe") { forFiles = true; forFilesC = false; forFilesValue = false; }
+                    continue;
+                }
+                if (forFiles)
+                {
+                    if (forFilesValue)
+                    {
+                        forFilesValue = false;
+                        string inner = raw.Trim().Trim('"');
+                        if (Regex.IsMatch(inner, @"0x[0-9a-f]{2}", RegexOptions.IgnoreCase, RxTimeout))
+                            return "FORFILES /C enthält Zeichen als 0xHH-Code – der Befehl ist nicht eindeutig prüfbar und läuft deshalb nicht mit Adminrechten";
+                        string r = ProfileShellCore(inner);
+                        if (r != null) return "FORFILES /C: " + r;
+                        // die Shell-Aufrufe im /C-Befehl sind damit geprüft
+                        string il = Environment.ExpandEnvironmentVariables(inner).ToLowerInvariant().Replace("^", "");
+                        cmds += CommandPositions(il, @"cmd");
+                        shells += CommandPositions(il, @"(?:powershell|pwsh)");
+                        continue;
+                    }
+                    if (w.Equals("/c", StringComparison.OrdinalIgnoreCase) || w.Equals("-c", StringComparison.OrdinalIgnoreCase))
+                    {
+                        forFilesC = true; forFilesValue = true;
+                    }
                     continue;
                 }
                 if (nestedCmd)
@@ -542,6 +590,8 @@ namespace MonitorDimmer
             }
             if (fail()) return Reason;
             if (nestedCmd && !cmdHasD) return CmdReason;
+            if (forFiles && !forFilesC) return ForFilesReason;
+            if (forFilesValue) return ForFilesReason; // /C ohne Befehl dahinter
             // Sicherheitsnetz: Steht eine Shell öfter an einer Befehlsstelle, als Aufrufe erkannt und geprüft wurden (z. B.
             // verschachtelt in Anführungszeichen, nach for/if oder mit Escape-Zeichen), lieber nicht mit Adminrechten
             // ausführen. Gezählt werden nur Nennungen an Befehlsstellen (Anfang, nach & | ( ; ' { sowie nach call, start,
@@ -706,13 +756,24 @@ namespace MonitorDimmer
             return null;
         }
 
+        /// <summary>
+        /// Letzter Teil eines Befehlsnamens (hinter dem letzten \ bzw. /) als reiner Text. Nicht über Path.GetFileName: Das
+        /// wirft bei &lt; &gt; | " (z. B. &gt;nul, 2&gt;&amp;1), und gültige Skripte galten dann fälschlich als „nicht prüfbar“
+        /// (globale Vorgabe vom 29.11.2026, Vorbild Sync Pilot, JobSeal.LastPart).
+        /// </summary>
+        private static string LastPart(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            int at = name.LastIndexOfAny(new[] { '\\', '/' });
+            return at >= 0 ? name.Substring(at + 1) : name;
+        }
+
         /// <summary>powershell, pwsh oder cmd – auch mit Pfad und .exe; null = keine Shell.</summary>
         private static string ShellOf(string command)
         {
             if (string.IsNullOrEmpty(command)) return null;
             string n;
-            try { n = Path.GetFileName(command.Trim().Trim('"', '\'').Replace('/', '\\')).ToLowerInvariant(); }
-            catch { return null; }
+            n = LastPart(command.Trim().Trim('"', '\'')).ToLowerInvariant();
             if (n.EndsWith(".exe")) n = n.Substring(0, n.Length - 4);
             return n == "powershell" || n == "pwsh" || n == "cmd" ? n : null;
         }

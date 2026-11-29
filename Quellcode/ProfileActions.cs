@@ -1071,50 +1071,38 @@ namespace MonitorDimmer
         }
     }
 
-    /// <summary>Startet Programme mit den Rechten des angemeldeten Benutzers (ohne Adminrechte), auch wenn der Monitor Dimmer erhöht läuft.</summary>
+    /// <summary>
+    /// Startet Programme mit den Rechten des angemeldeten Benutzers (ohne Adminrechte), auch wenn der Monitor Dimmer erhöht
+    /// läuft: Der Explorer der Windows-Oberfläche startet sie wie bei einem Doppelklick (IShellDispatch2.ShellExecute über
+    /// das Desktop-Fenster, Vorbild Wake on LAN ab 1.84). Kein Kopieren und Verwenden fremder Token mehr (vorher
+    /// DuplicateTokenEx/CreateProcessWithTokenW – dieses Muster lösten Virenscanner als Fehlalarm aus, globale Vorgabe vom
+    /// 29.11.2026). Das Token der Oberfläche wird nur gelesen (TOKEN_QUERY): gestartet wird nur, wenn sie mit normalen
+    /// Rechten und im eigenen Benutzerkonto läuft.
+    /// </summary>
     internal static class UserStarter
     {
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct StartupInfo
-        {
-            public int cb;
-            public string lpReserved, lpDesktop, lpTitle;
-            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
-            public short wShowWindow, cbReserved2;
-            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ProcessInformation
-        {
-            public IntPtr hProcess, hThread;
-            public int dwProcessId, dwThreadId;
-        }
-
         [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
         [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool DuplicateTokenEx(IntPtr token, uint access, IntPtr attributes, int impersonationLevel, int tokenType, out IntPtr newToken);
-        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool CreateProcessWithTokenW(IntPtr token, int logonFlags, string application, StringBuilder commandLine,
-            int creationFlags, IntPtr environment, string currentDirectory, ref StartupInfo startupInfo, out ProcessInformation processInfo);
+        private static extern bool GetTokenInformation(IntPtr token, int infoClass, out int info, int length, out int returned);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
 
         /// <summary>
         /// Internetseite im Standardbrowser öffnen. Läuft Monitor Dimmer mit Adminrechten, startet der Browser trotzdem mit
-        /// normalen Rechten (über den Explorer des Benutzers, fester Pfad).
+        /// normalen Rechten (über die Windows-Oberfläche).
         /// </summary>
         public static void OpenUrl(string url)
         {
             if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
             try
             {
-                string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
                 if (Autostart.IsElevated)
                 {
-                    if (!Start(explorer, "\"" + url.Replace("\"", "%22") + "\"", Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
+                    if (!ShellStart(url, "", Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
                         Log.Warn("Seite konnte nicht ohne Adminrechte geöffnet werden: {0}", url);
                     return;
                 }
@@ -1127,35 +1115,170 @@ namespace MonitorDimmer
         public static bool Start(string path, string args, string workDir)
         {
             if (!Autostart.IsElevated) return false;
-            IntPtr process = IntPtr.Zero, token = IntPtr.Zero, primary = IntPtr.Zero;
+            return ShellStart(path, args, workDir);
+        }
+
+        /// <summary>Über die Windows-Oberfläche starten; false = nicht möglich (Oberfläche erhöht, anderes Konto, Fehler).</summary>
+        private static bool ShellStart(string file, string args, string dir)
+        {
+            bool otherUser;
+            if (!ShellIsNormal(out otherUser))
+            {
+                Log.Warn(otherUser
+                    ? "Start ohne Adminrechte nicht möglich: die Windows-Oberfläche gehört einem anderen Benutzerkonto - {0}"
+                    : "Start ohne Adminrechte nicht möglich: die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten - {0}", file);
+                return false;
+            }
+            Exception error = null;
+            // Die Shell-Objekte brauchen einen STA-Thread; Aktionen laufen auch in Hintergrund-Threads
+            var thread = new Thread(() =>
+            {
+                try { ShellExecuteAsDesktop(file, args ?? "", dir ?? ""); }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.IsBackground = true;
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            if (!thread.Join(15000)) error = new System.TimeoutException("Die Windows-Oberfläche hat nicht geantwortet.");
+            if (error != null)
+            {
+                Log.Warn("Start ohne Adminrechte nicht möglich ({0}) - {1}", error.Message, file);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Programm über den Explorer der Windows-Oberfläche starten (läuft dann mit dessen Rechten, also normal):
+        /// ShellWindows → Desktop-Fenster → IShellBrowser → aktive Ansicht → Hintergrund-Objekt → Application
+        /// (IShellDispatch2) → ShellExecute. Ohne „dynamic“ über InvokeMember (kein zusätzlicher Verweis nötig).
+        /// Muss auf einem STA-Thread aufgerufen werden.
+        /// </summary>
+        private static void ShellExecuteAsDesktop(string file, string args, string dir)
+        {
+            object windows = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"))); // ShellWindows
+            try
+            {
+                object loc = 0x0000; // CSIDL_DESKTOP
+                object root = null; // VT_EMPTY
+                int hwnd;
+                object desktop = ((IShellWindows)windows).FindWindowSW(ref loc, ref root, 8 /* SWC_DESKTOP */, out hwnd, 1 /* SWFO_NEEDDISPATCH */);
+                if (desktop == null) throw new InvalidOperationException("Desktop der Windows-Oberfläche nicht gefunden.");
+                Guid sidBrowser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");   // SID_STopLevelBrowser
+                Guid iidBrowser = typeof(IShellBrowser).GUID;
+                object browserObj = ((IServiceProvider)desktop).QueryService(ref sidBrowser, ref iidBrowser);
+                IShellView view;
+                ((IShellBrowser)browserObj).QueryActiveShellView(out view);
+                Guid iidDispatch = new Guid("00020400-0000-0000-C000-000000000046");
+                object background;
+                view.GetItemObject(0 /* SVGIO_BACKGROUND */, ref iidDispatch, out background);
+                // IShellFolderViewDual.Application = IShellDispatch2
+                object shell = background.GetType().InvokeMember("Application", System.Reflection.BindingFlags.GetProperty, null, background, null);
+                if (shell == null) throw new InvalidOperationException("Shell-Objekt der Windows-Oberfläche nicht verfügbar.");
+                shell.GetType().InvokeMember("ShellExecute", System.Reflection.BindingFlags.InvokeMethod, null, shell,
+                    new object[] { file, args, dir, "open", 1 /* SW_SHOWNORMAL */ });
+            }
+            finally { Marshal.FinalReleaseComObject(windows); }
+        }
+
+        [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+        private interface IShellWindows
+        {
+            [DispId(0x60020008)]
+            [return: MarshalAs(UnmanagedType.IDispatch)]
+            object FindWindowSW(ref object pvarLoc, ref object pvarLocRoot, int swClass, out int phwnd, int swfwOptions);
+        }
+
+        [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IServiceProvider
+        {
+            [return: MarshalAs(UnmanagedType.IUnknown)]
+            object QueryService(ref Guid guidService, ref Guid riid);
+        }
+
+        [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellBrowser
+        {
+            void GetWindow(out IntPtr hwnd);                          // IOleWindow
+            void ContextSensitiveHelp(bool enter);
+            void InsertMenusSB(IntPtr a, IntPtr b);
+            void SetMenuSB(IntPtr a, IntPtr b, IntPtr c);
+            void RemoveMenusSB(IntPtr a);
+            void SetStatusTextSB(IntPtr a);
+            void EnableModelessSB(bool a);
+            void TranslateAcceleratorSB(IntPtr a, short b);
+            void BrowseObject(IntPtr a, uint b);
+            void GetViewStateStream(uint a, out IntPtr b);
+            void GetControlWindow(uint a, out IntPtr b);
+            void SendControlMsg(uint a, uint b, IntPtr c, IntPtr d, out IntPtr e);
+            void QueryActiveShellView(out IShellView view);
+        }
+
+        [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellView
+        {
+            void GetWindow(out IntPtr hwnd);                          // IOleWindow
+            void ContextSensitiveHelp(bool enter);
+            void TranslateAccelerator(IntPtr a);
+            void EnableModeless(bool a);
+            void UIActivate(uint a);
+            void Refresh();
+            void CreateViewWindow(IntPtr a, IntPtr b, IntPtr c, IntPtr d, out IntPtr e);
+            void DestroyViewWindow();
+            void GetCurrentInfo(IntPtr a);
+            void AddPropertySheetPages(uint a, IntPtr b, IntPtr c);
+            void SaveViewState();
+            void SelectItem(IntPtr a, uint b);
+            void GetItemObject(uint uItem, ref Guid riid, [MarshalAs(UnmanagedType.IDispatch)] out object ppv);
+        }
+
+        /// <summary>
+        /// Läuft die Windows-Oberfläche (Explorer) mit normalen Rechten im eigenen Benutzerkonto? Das Token wird nur gelesen
+        /// (TOKEN_QUERY: Erhöhung und Benutzer-SID), nicht kopiert oder verwendet. otherUser = true, wenn sie zu einem anderen
+        /// Benutzerkonto gehört; eine nicht lesbare SID gilt ebenso als anderes Konto. Im Zweifel false.
+        /// </summary>
+        private static bool ShellIsNormal(out bool otherUser)
+        {
+            otherUser = false;
+            IntPtr proc = IntPtr.Zero, token = IntPtr.Zero, buffer = IntPtr.Zero;
             try
             {
                 IntPtr shell = GetShellWindow();
                 if (shell == IntPtr.Zero) return false;
                 uint pid;
                 GetWindowThreadProcessId(shell, out pid);
-                process = OpenProcess(0x0400 /* QUERY_INFORMATION */, false, pid);
-                if (process == IntPtr.Zero) return false;
-                if (!OpenProcessToken(process, 0x0002 /* DUPLICATE */, out token)) return false;
-                if (!DuplicateTokenEx(token, 0x018B, IntPtr.Zero, 2 /* Impersonation */, 1 /* Primary */, out primary)) return false;
-                var si = new StartupInfo { cb = Marshal.SizeOf(typeof(StartupInfo)) };
-                ProcessInformation pi;
-                var cmd = new StringBuilder("\"" + path + "\"" + (string.IsNullOrEmpty(args) ? "" : " " + args));
-                if (!CreateProcessWithTokenW(primary, 0, null, cmd, 0x00000400 /* UNICODE_ENVIRONMENT */, IntPtr.Zero, workDir, ref si, out pi))
+                if (pid == 0) return false;
+                proc = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+                if (proc == IntPtr.Zero) return false;
+                if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return false; } // TOKEN_QUERY
+                int elevated, len;
+                if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return false; // TokenElevation
+                // Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen
+                bool same = false;
+                try
                 {
-                    Log.Warn("Start ohne Adminrechte nicht möglich (Fehler {0}) - {1}", Marshal.GetLastWin32Error(), path);
-                    return false;
+                    GetTokenInformation(token, 1, IntPtr.Zero, 0, out len);
+                    if (len > 0 && len < 4096)
+                    {
+                        buffer = Marshal.AllocHGlobal(len);
+                        if (GetTokenInformation(token, 1, buffer, len, out len))
+                        {
+                            var shellSid = new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(buffer));
+                            using (var me = System.Security.Principal.WindowsIdentity.GetCurrent())
+                                same = me.User != null && shellSid.Equals(me.User);
+                        }
+                    }
                 }
-                CloseHandle(pi.hProcess);
-                CloseHandle(pi.hThread);
+                catch { same = false; }
+                if (!same) { otherUser = true; return false; }
                 return true;
             }
             catch { return false; }
             finally
             {
-                if (primary != IntPtr.Zero) CloseHandle(primary);
+                if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
                 if (token != IntPtr.Zero) CloseHandle(token);
-                if (process != IntPtr.Zero) CloseHandle(process);
+                if (proc != IntPtr.Zero) CloseHandle(proc);
             }
         }
     }
