@@ -37,6 +37,12 @@ namespace MonitorDimmer
         public long ZipSize;
     }
 
+    /// <summary>Update verschoben, weil noch Aktionen oder Skripte laufen; es wurde nichts verändert.</summary>
+    internal sealed class UpdatePostponedException : Exception
+    {
+        public UpdatePostponedException(string message) : base(message) { }
+    }
+
     /// <summary>
     /// Update-Prüfung und Selbst-Update mit signierten Paketen (Globale Richtlinien › Updates, Vorlage: Dock Pilot).
     /// Abgefragt wird nur die öffentliche GitHub-Schnittstelle ohne Anmeldung; übertragen wird nur die Programmversion im
@@ -44,6 +50,7 @@ namespace MonitorDimmer
     /// </summary>
     internal static class Updater
     {
+        public const string PostponedText = "Es laufen noch Aktionen oder Skripte – das Update wurde verschoben. Es wurde nichts verändert.";
         public const string Repository = "WestMc002/Monitor-Dimmer";
         public const string ReleasesPage = "https://github.com/" + Repository + "/releases";
         /// <summary>Arbeitsordner (Temp des Benutzers) für Download und Ergebnis.</summary>
@@ -454,6 +461,12 @@ namespace MonitorDimmer
         static int busy;
         public const string Running = "Ein Update läuft bereits.";
 
+        /// <summary>
+        /// Wird unmittelbar vor dem Start des Update-Skripts aufgerufen (im Hintergrund); false = es läuft noch
+        /// Hintergrundarbeit, das Update wird verschoben (UpdatePostponedException), nichts wurde gestartet.
+        /// </summary>
+        public static Func<bool> BeforeStart;
+
         /// <summary>Läuft gerade ein Update (in diesem Programm oder als Skript nach einem früheren Start)?</summary>
         public static bool Busy { get { return busy != 0 || ScriptRunning(); } }
 
@@ -598,6 +611,12 @@ namespace MonitorDimmer
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
             Var(vars, "ScriptHash", scriptHash);
+            // laufende Hintergrundarbeit unmittelbar vor dem Start noch einmal prüfen (danach beendet sich Monitor Dimmer)
+            if (BeforeStart != null && !BeforeStart())
+            {
+                try { Directory.Delete(attempt, true); } catch { }
+                throw new UpdatePostponedException(PostponedText);
+            }
             ProcessStartInfo start = PowerShell(vars + InstallLoader);
             if (!elevated)
             {

@@ -49,8 +49,7 @@ namespace MonitorDimmer
                 foreach (var a in actions.ToList())
                 {
                     var act = a;
-                    if (!_queue.IsAddingCompleted)
-                        _queue.Add(() => Log.Info("Aktion ({0}): {1} -> {2}", pn, ActionTypes.DescribeForLog(act), ActionExecutor.Execute(act, pn)));
+                    Add(() => Log.Info("Aktion ({0}): {1} -> {2}", pn, ActionTypes.DescribeForLog(act), ActionExecutor.Execute(act, pn)));
                 }
             }
 
@@ -59,8 +58,17 @@ namespace MonitorDimmer
                 if (!string.Equals(h.Type, type, StringComparison.OrdinalIgnoreCase)) continue;
                 var handler = h;
                 string profileName = profile.Name;
-                if (!_queue.IsAddingCompleted) _queue.Add(() => Execute(profileName, handler));
+                Add(() => Execute(profileName, handler));
             }
+        }
+
+        /// <summary>Auftrag einreihen und als laufende Hintergrundarbeit zählen (siehe Work), bis er erledigt ist.</summary>
+        private void Add(Action a)
+        {
+            if (_queue.IsAddingCompleted) return;
+            Work.Enter();
+            try { _queue.Add(() => { try { a(); } finally { Work.Leave(); } }); }
+            catch (InvalidOperationException) { Work.Leave(); } // inzwischen beendet
         }
 
         private void Execute(string profileName, EventHandlerDef h)

@@ -522,17 +522,28 @@ namespace MonitorDimmer
                 }
                 if (list.Count == 0) return;
             }
+            // ab der Bestätigung eines Updates keine neue Hintergrundarbeit (siehe Work)
+            if (!Work.TryEnter())
+            {
+                MessageBox.Show(this, "Gerade wird ein Update vorbereitet. Bitte danach noch einmal testen.", "Jetzt testen",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             _test.Enabled = false;
             Cursor = Cursors.AppStarting;
             var t = new Thread(() =>
             {
                 var lines = new List<string>();
-                foreach (var a in list)
+                try
                 {
-                    string r = ActionExecutor.Execute(a, profileName, true); // von Hand ausgelöst
-                    Log.Info("Test-Aktion: {0} -> {1}", ActionTypes.DescribeForLog(a), r);
-                    lines.Add(ActionTypes.Describe(a) + "\n      → " + r);
+                    foreach (var a in list)
+                    {
+                        string r = ActionExecutor.Execute(a, profileName, true); // von Hand ausgelöst
+                        Log.Info("Test-Aktion: {0} -> {1}", ActionTypes.DescribeForLog(a), r);
+                        lines.Add(ActionTypes.Describe(a) + "\n      → " + r);
+                    }
                 }
+                finally { Work.Leave(); }
                 try
                 {
                     BeginInvoke(new Action(() =>

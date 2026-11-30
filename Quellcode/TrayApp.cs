@@ -154,6 +154,8 @@ namespace MonitorDimmer
             _gameExitTimer.Tick += (s, e) => CheckGameExit();
             _scheduleTimer.Tick += (s, e) => CheckSchedule();
             _scheduleTimer.Start();
+            // unmittelbar vor dem Start des Update-Skripts: laufende Aktionen und Skripte höchstens 45 s abwarten
+            Updater.BeforeStart = () => Work.WaitIdle(45000);
 
             _watcher = new ForegroundWatcher();
             _watcher.Changed += OnForegroundChanged;
@@ -328,9 +330,19 @@ namespace MonitorDimmer
             UpdateTrayText();
         }
 
+        /// <summary>Aktionen beim Profilwechsel wurden wegen eines Updates zurückgestellt (siehe Work).</summary>
+        private bool _scriptsDeferred;
+
         /// <summary>Führt die Skripte für den Wechsel vom zuletzt "geskripteten" Profil zu target aus.</summary>
         private void RunScripts(DimmingProfile target)
         {
+            if (Work.GateClosed && !_exiting)
+            {
+                // ein Update wird vorbereitet: keine neuen Aktionen; scheitert es, holt ReopenUpdateGate sie nach
+                if (!_scriptsDeferred) Log.Info("Aktionen für \"{0}\" zurückgestellt - ein Update wird vorbereitet", target.Name);
+                _scriptsDeferred = true;
+                return;
+            }
             _gameExitTimer.Stop();
             var previous = _scriptProfile ?? _config.Undimmed;
             if (previous != target)
@@ -1392,6 +1404,7 @@ namespace MonitorDimmer
         private bool BusyForUpdate()
         {
             if (_installing) return true;
+            if (Work.Running > 0) return true; // Aktionen oder Skripte laufen noch
             if ((_current != null && !_current.IsUndimmed) || ScheduleDimmed) return true;
             if (_main != null && !_main.IsDisposed && _main.HasChanges) return true;
             if (_tray.ContextMenuStrip != null && _tray.ContextMenuStrip.Visible) return true;
@@ -1420,13 +1433,22 @@ namespace MonitorDimmer
             _installing = true;
             RefreshUpdateBar();
             Log.Info("Automatisch aktualisieren: lade Version {0} ...", release.Version);
+            Work.CloseGate(); // ab jetzt keine neuen Aktionen
             var ui = System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext();
-            System.Threading.Tasks.Task.Factory.StartNew(() => Updater.Install(release, tray))
+            System.Threading.Tasks.Task.Factory.StartNew(() => InstallWhenIdle(release, tray))
                 .ContinueWith(t =>
                 {
                     _installing = false;
                     if (t.Exception != null)
                     {
+                        ReopenUpdateGate();
+                        if (t.Exception.GetBaseException() is UpdatePostponedException)
+                        {
+                            Log.Info("Automatisch aktualisieren: Aktionen laufen noch - neuer Versuch in 5 Minuten.");
+                            _autoUpdateTimer.Start();
+                            RefreshUpdateBar();
+                            return;
+                        }
                         // ohne Meldung: Hinweisleiste bleibt, Kurzmeldung mit „Details“ im Info-Fenster
                         _installError = t.Exception.GetBaseException();
                         Updater.ErrorLog("Automatisch aktualisieren fehlgeschlagen: " + _installError.Message +
@@ -1480,16 +1502,18 @@ namespace MonitorDimmer
                     "\r\n\r\nJetzt aktualisieren?",
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             _installing = true;
+            Work.CloseGate(); // ab der Bestätigung keine neuen Aktionen
             Log.Info("Lade Version {0} ...", release.Version);
             ShowBalloon("Lade Version " + release.Version + " ...");
             var ui = System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext();
             bool tray = _main == null || _main.IsDisposed || !_main.Visible; // Fenster zu: danach nur im Infobereich starten
-            System.Threading.Tasks.Task.Factory.StartNew(() => Updater.Install(release, tray))
+            System.Threading.Tasks.Task.Factory.StartNew(() => InstallWhenIdle(release, tray))
                 .ContinueWith(t =>
                 {
                     _installing = false;
                     if (t.Exception != null)
                     {
+                        ReopenUpdateGate();
                         var err = t.Exception.GetBaseException();
                         Updater.ErrorLog("Update fehlgeschlagen: " + err.Message + (err.Data.Contains("Detail") ? " - " + err.Data["Detail"] : ""));
                         MessageBox.Show(err.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1498,6 +1522,33 @@ namespace MonitorDimmer
                     Log.Info("Update wird installiert - Monitor Dimmer startet gleich neu.");
                     ExitThread();
                 }, ui);
+        }
+
+        /// <summary>
+        /// Im Hintergrund: laufende Aktionen und Skripte höchstens 2 Minuten abwarten, erst dann laden und das Update-Skript
+        /// starten (unmittelbar davor prüft Updater.BeforeStart noch einmal). Laufen sie dann noch: verschieben.
+        /// </summary>
+        private static void InstallWhenIdle(ReleaseInfo release, bool tray)
+        {
+            if (!Work.WaitIdle(120000)) throw new UpdatePostponedException(Updater.PostponedText);
+            Updater.Install(release, tray);
+        }
+
+        /// <summary>Update gescheitert oder verschoben: Sperre öffnen und zurückgestellte Aktionen nachholen.</summary>
+        private void ReopenUpdateGate()
+        {
+            Work.OpenGate();
+            if (!_scriptsDeferred || _exiting) return;
+            _scriptsDeferred = false;
+            if (_current == null || _scriptProfile == _current) return;
+            if (_enforced == null && _config.UndimScriptsOnGameExit && _current.IsUndimmed && GameRunning())
+            {
+                _gameExitTimer.Start(); // Spiel läuft noch: Skripte erst nach dem Beenden
+                return;
+            }
+            Log.Info("Zurückgestellte Aktionen für \"{0}\" werden ausgeführt", _current.Name);
+            RunScripts(_current);
+            UpdateTrayText();
         }
 
         /// <summary>Autostart-Aufgabe nach dem Verschieben des Programmordners im Hintergrund auf die neue exe umstellen.</summary>

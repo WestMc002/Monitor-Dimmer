@@ -5,6 +5,12 @@ Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
 Eigenschaften > Details der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.91.2026.1130 Update: Ab der Bestätigung eines Updates starten keine
+                 neuen Aktionen oder Skripte mehr (sie werden zurück-
+                 gestellt); laufende werden abgewartet und unmittelbar vor
+                 dem Update noch einmal geprüft, sonst wird das Update
+                 verschoben. Erstellen.bat: Mit J für die Screenshots
+                 wird das Release-Paket gleich mit erstellt
   2.90.2026.1129 Sicherheit: Programme und Internetseiten startet Monitor
                  Dimmer mit Adminrechten jetzt über die Windows-Oberfläche
                  (wie ein Doppelklick) statt über eine Kopie ihrer Rechte;
@@ -486,6 +492,13 @@ WAS IST NEU
   sonst alle 5 Minuten erneut. Danach startet es von selbst neu, im
   Infobereich, wenn das Fenster vorher zu war. Liegt das Programm unter
   "Programme", fragt Windows bei jedem Update nach Administratorrechten.
+- Ab der Bestätigung eines Updates (von Hand oder automatisch) startet
+  Monitor Dimmer keine neuen Aktionen oder Skripte mehr; ein Profilwechsel
+  setzt dann nur die Monitore, seine Aktionen werden zurückgestellt.
+  Laufende Aktionen und Skripte wartet es bis zu 2 Minuten ab und prüft
+  unmittelbar vor dem Update noch einmal. Laufen sie dann noch, wird das
+  Update verschoben (automatisch: neuer Versuch nach 5 Minuten), und die
+  zurückgestellten Aktionen laufen nach.
 
 
 ADMINRECHTE
