@@ -469,6 +469,7 @@ namespace MonitorDimmer
         public const char Warning = '\uE7BA';
         public const char Clock = '\uE823';      // Zeitplan
         public const char Brightness = '\uE706'; // Sanft überblenden
+        public const char Language = '\uE774'; // Sprache (Globus)
         public const char Auto = '';
 
         internal static string IconFont()

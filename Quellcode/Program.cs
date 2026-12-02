@@ -83,7 +83,7 @@ namespace MonitorDimmer
                 }
                 if (!created)
                 {
-                    MessageBox.Show("Der Monitor Dimmer läuft bereits (Symbol im Infobereich der Taskleiste).",
+                    MessageBox.Show(Texte.Get(TextId.AlreadyRunning),
                         "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
@@ -107,7 +107,7 @@ namespace MonitorDimmer
                 {
                     Log.Error("Start fehlgeschlagen: {0}", ex);
                     WriteCrashFile(ex);
-                    MessageBox.Show("Der Monitor Dimmer konnte nicht starten:\r\n\r\n" + ex.Message,
+                    MessageBox.Show(Texte.Get(TextId.StartFailed) + "\r\n\r\n" + ex.Message,
                         "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }

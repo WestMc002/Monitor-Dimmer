@@ -34,7 +34,7 @@ namespace MonitorDimmer
         public ScheduleForm(AppConfig config, Icon icon)
         {
             var current = config.Schedule ?? new ScheduleDef();
-            Text = "Monitor Dimmer - Zeitplan";
+            Text = "Monitor Dimmer - " + Texte.Get(TextId.PageSchedule);
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.Manual;
             BackColor = Ui.Back;
@@ -43,7 +43,7 @@ namespace MonitorDimmer
             ClientSize = new Size(S(980), S(680));
             MinimumSize = new Size(S(640), S(420));
 
-            var head = new HeaderPanel("Zeitplan", "Zu bestimmten Zeiten automatisch dimmen, z. B. abends", k);
+            var head = new HeaderPanel(Texte.Get(TextId.PageSchedule), Texte.Get(TextId.ScheduleSubtitle), k);
 
             var body = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, Padding = new Padding(S(28), 0, S(28), 0) };
             var card = new CardPanel(k) { Dock = DockStyle.Top, Height = S(240) };
@@ -54,11 +54,11 @@ namespace MonitorDimmer
             card.Controls.Add(title);
             y += S(40);
 
-            _enabled = new ModernCheck("Im Leerlauf zeitgesteuert dimmen", k) { Location = new Point(x, y), Checked = current.Enabled };
+            _enabled = new ModernCheck(Texte.Get(TextId.ScheduleEnabled), k) { Location = new Point(x, y), Checked = current.Enabled };
             card.Controls.Add(_enabled);
             y += S(44);
 
-            _profileLabel = new Label { Text = "Profil", Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(x, y + S(7)) };
+            _profileLabel = new Label { Text = Texte.Get(TextId.Profile), Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(x, y + S(7)) };
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = input, Location = new Point(col, y), Width = S(360) };
             foreach (var p in config.Profiles.Where(q => !q.IsUndimmed)) _profile.Items.Add(new ProfileChoice { Profile = p });
             var selected = _profile.Items.Cast<ProfileChoice>().FirstOrDefault(c => string.Equals(c.Profile.Name, current.Profile, StringComparison.OrdinalIgnoreCase))
@@ -69,23 +69,22 @@ namespace MonitorDimmer
             y += S(44);
 
             // Eingabefelder im Stil des Auswahlfelds darüber (gleiche Höhe, gleicher Rahmen)
-            _fromLabel = new Label { Text = "Von", Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(x, y + S(7)) };
+            _fromLabel = new Label { Text = Texte.Get(TextId.From), Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(x, y + S(7)) };
             _from = new ModernTextBox(k) { Location = new Point(col, y), Width = S(84), MaxLength = 5, TextAlign = HorizontalAlignment.Center, Text = ScheduleDef.Format(current.From) };
-            _toLabel = new Label { Text = "bis", Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(col + S(98), y + S(7)) };
+            _toLabel = new Label { Text = Texte.Get(TextId.To), Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(col + S(98), y + S(7)) };
             _to = new ModernTextBox(k) { Location = new Point(col + S(132), y), Width = S(84), MaxLength = 5, TextAlign = HorizontalAlignment.Center, Text = ScheduleDef.Format(current.To) };
-            _clockLabel = new Label { Text = "Uhr", Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(col + S(230), y + S(7)) };
+            _clockLabel = new Label { Text = Texte.Get(TextId.OClock), Font = input, ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = true, Location = new Point(col + S(230), y + S(7)) };
             card.Controls.AddRange(new Control[] { _fromLabel, _from, _toLabel, _to, _clockLabel });
             y += S(46);
 
             var note = new Label
             {
-                Text = "Liegt „bis“ vor „Von“, gilt der Zeitraum über Mitternacht (z. B. 20:00 bis 07:00).",
+                Text = Texte.Get(TextId.OverMidnight),
                 Font = new Font("Segoe UI", 9f), ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = true, Location = new Point(col, y)
             };
             card.Controls.Add(note);
 
-            var info = new InfoBanner("Im Zeitraum bekommen die Monitore die Werte des Profils, solange die Automatik aktiv ist und kein Spiel läuft.\n" +
-                "Aktionen des Profils laufen dabei nicht. „Deaktiviert (Ungedimmt)“ im Menü hebt den Zeitplan auf.", k) { Dock = DockStyle.Bottom };
+            var info = new InfoBanner(Texte.Get(TextId.ScheduleBanner), k) { Dock = DockStyle.Bottom };
 
             body.Controls.Add(card);
             body.Controls.Add(info);
@@ -134,18 +133,18 @@ namespace MonitorDimmer
             if (!ScheduleDef.TryParseTime(_from.Text, out start))
             {
                 _from.Focus();
-                return "„Von“ ist keine Uhrzeit (z. B. 20:00)";
+                return Texte.Get(TextId.FromNoTime);
             }
             if (!ScheduleDef.TryParseTime(_to.Text, out end))
             {
                 _to.Focus();
-                return "„bis“ ist keine Uhrzeit (z. B. 07:00)";
+                return Texte.Get(TextId.ToNoTime);
             }
-            if (_enabled.Checked && choice == null) return "Es gibt kein Profil zum Dimmen";
+            if (_enabled.Checked && choice == null) return Texte.Get(TextId.NoProfileToDim);
             if (_enabled.Checked && start == end)
             {
                 _to.Focus();
-                return "„Von“ und „bis“ sind gleich";
+                return Texte.Get(TextId.FromEqualsTo);
             }
             Result = new ScheduleDef
             {

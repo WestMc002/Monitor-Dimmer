@@ -107,6 +107,7 @@ namespace MonitorDimmer
                 Log.Info("Erster Start: Startkonfiguration angelegt");
             }
             _config = AppConfig.Load(_configPath);
+            Texte.Language = Texte.ResolveLanguage(Texte.ParseLanguage(_config.Language));
             ActionSeal.SetConfig(_config, _configPath, _resourcesDir); // Prüfwert für Aktionen mit Adminrechten
             StoppedRegistry.Init(configName); // eigene Datei je Konfiguration
             StoppedRegistry.Cleanup(); // alte Einträge samt Startparametern entfernen
@@ -179,18 +180,18 @@ namespace MonitorDimmer
                 if (result != null && result.StartsWith("OK"))
                 {
                     Log.Info("Update auf Version {0} installiert.", result.Substring(2).Trim());
-                    ShowBalloon("Update auf Version " + result.Substring(2).Trim() + " installiert.");
+                    ShowBalloon(Texte.Get(TextId.UpdateInstalled, result.Substring(2).Trim()));
                 }
                 else if (result != null && result.StartsWith("ZURUECK"))
                 {
                     Log.Info("Vorherige Version wiederhergestellt.");
-                    ShowBalloon("Vorherige Version wiederhergestellt – das Update kann jetzt erneut installiert werden.");
+                    ShowBalloon(Texte.Get(TextId.PreviousRestoredBalloon));
                 }
                 else if (result != null)
                 {
                     // kurze Meldung ohne Pfade und Technik; der Originaltext steht im Protokoll (globale Vorgabe)
                     Updater.ErrorLog("Update nicht installiert: " + result);
-                    ShowBalloon("Update nicht installiert – die bisherige Version läuft weiter. Einzelheiten stehen im Protokoll.", ToolTipIcon.Warning);
+                    ShowBalloon(Texte.Get(TextId.UpdateNotInstalled), ToolTipIcon.Warning);
                 }
                 // war das Fenster vor dem Update offen, wieder öffnen (mit /tray nur im Infobereich)
                 if (!AfterUpdateTray) _sync.Post(_ => { if (!_exiting) ShowMainWindow(); }, null);
@@ -470,12 +471,12 @@ namespace MonitorDimmer
             if (_enforced != null && _enforced.IsUndimmed)
             {
                 Enforce(null);
-                ShowBalloon("Automatik ist wieder aktiv.");
+                ShowBalloon(Texte.Get(TextId.AutomaticActive));
             }
             else
             {
                 Enforce(_config.Undimmed);
-                ShowBalloon("Pausiert - Monitore bleiben ungedimmt.");
+                ShowBalloon(Texte.Get(TextId.PausedBalloon));
             }
         }
 
@@ -492,19 +493,19 @@ namespace MonitorDimmer
             var c = _lastCandidate;
             if (c == null || c.FullPath == null)
             {
-                ShowBalloon("Kein Programm erkannt. Erst das Spiel in den Vordergrund holen.", ToolTipIcon.Warning);
+                ShowBalloon(Texte.Get(TextId.NoProgramDetected), ToolTipIcon.Warning);
                 return;
             }
             if (profile == null)
             {
-                ShowBalloon("Es gibt kein Profil mit Automatik.", ToolTipIcon.Warning);
+                ShowBalloon(Texte.Get(TextId.NoAutomaticProfile), ToolTipIcon.Warning);
                 return;
             }
             ProcessPattern existing;
             var owner = FindAutomaticProfile(c, out existing);
             if (owner != null)
             {
-                ShowBalloon(c.FileName + " ist schon in \"" + owner.Title + "\" enthalten.");
+                ShowBalloon(Texte.Get(TextId.AlreadyInProfile, c.FileName, owner.Title));
                 return;
             }
             try
@@ -513,12 +514,12 @@ namespace MonitorDimmer
                 AppConfig.AddProcessPath(_configPath, profile.Name, c.FullPath);
                 Log.Info("\"{0}\" zu Profil \"{1}\" hinzugefügt", c.FullPath, profile.Name);
                 ReloadConfig(true);
-                ShowBalloon(c.FileName + " wurde zu \"" + profile.Title + "\" hinzugefügt.");
+                ShowBalloon(Texte.Get(TextId.AddedToProfile, c.FileName, profile.Title));
             }
             catch (Exception ex)
             {
                 Log.Error("Hinzufügen fehlgeschlagen: {0}", ex);
-                ShowBalloon("Hinzufügen fehlgeschlagen: " + ex.Message, ToolTipIcon.Error);
+                ShowBalloon(Texte.Get(TextId.AddFailed) + " " + ex.Message, ToolTipIcon.Error);
             }
             finally
             {
@@ -582,10 +583,11 @@ namespace MonitorDimmer
             catch (Exception ex)
             {
                 Log.Error("Konfiguration fehlerhaft, alte Einstellungen bleiben aktiv: {0}", ex.Message);
-                ShowBalloon("Konfiguration fehlerhaft - alte Einstellungen bleiben aktiv.\r\n" + ex.Message, ToolTipIcon.Error);
+                ShowBalloon(Texte.Get(TextId.ConfigInvalid) + "\r\n" + ex.Message, ToolTipIcon.Error);
                 return;
             }
             _config = cfg;
+            Texte.Language = Texte.ResolveLanguage(Texte.ParseLanguage(cfg.Language));
             bool sealWasValid = ActionSeal.Valid;
             if (!ActionSeal.SetConfig(cfg, _configPath, _resourcesDir) && sealWasValid && ActionSeal.Active && ActionSeal.HasAdminActions(cfg) && !quiet)
                 _sync.Post(_ => { if (!_exiting) WarnUnconfirmedActions(); }, null);
@@ -611,7 +613,7 @@ namespace MonitorDimmer
             Evaluate(false);
             UpdateTrayText();
             GameListForm.RefreshIfOpen();
-            if (!quiet) ShowBalloon("Konfiguration neu geladen.");
+            if (!quiet) ShowBalloon(Texte.Get(TextId.ConfigReloaded));
         }
 
         private void LogConfigSummary()
@@ -640,7 +642,7 @@ namespace MonitorDimmer
                         var p = _config.Find(def.Profile ?? "");
                         if (p == null) return;
                         Enforce(_enforced == p ? null : p);
-                        ShowBalloon(_enforced == null ? "Automatik ist wieder aktiv." : "Erzwungen: " + p.Title);
+                        ShowBalloon(_enforced == null ? Texte.Get(TextId.AutomaticActive) : Texte.Get(TextId.Enforced, p.Title));
                     };
                 else if (act.Equals("SetProfile", StringComparison.OrdinalIgnoreCase))
                     action = () =>
@@ -648,10 +650,10 @@ namespace MonitorDimmer
                         var p = _config.Find(def.Profile ?? "");
                         if (p == null) return;
                         if (_enforced != p) Enforce(p);
-                        ShowBalloon("Fest eingestellt: " + p.Title);
+                        ShowBalloon(Texte.Get(TextId.FixedProfile, p.Title));
                     };
                 else if (act.Equals("Automatic", StringComparison.OrdinalIgnoreCase))
-                    action = () => { Enforce(null); ShowBalloon("Automatik ist wieder aktiv."); };
+                    action = () => { Enforce(null); ShowBalloon(Texte.Get(TextId.AutomaticActive)); };
                 else if (act.Equals("TogglePause", StringComparison.OrdinalIgnoreCase))
                     action = TogglePause;
                 else if (act.Equals("Reapply", StringComparison.OrdinalIgnoreCase))
@@ -671,7 +673,7 @@ namespace MonitorDimmer
                 if (err != null)
                 {
                     Log.Warn("Hotkey {0} ({1}) nicht registriert: {2}", def.Keys, def.Action, err);
-                    ShowBalloon("Hotkey " + def.Keys + " nicht verfügbar: " + err, ToolTipIcon.Warning);
+                    ShowBalloon(Texte.Get(TextId.HotkeyUnavailable, def.Keys, err), ToolTipIcon.Warning);
                 }
                 else
                 {
@@ -711,11 +713,11 @@ namespace MonitorDimmer
         private string StatusText()
         {
             string s;
-            if (_current == null || _current.IsUndimmed) s = ScheduleDimmed ? "Zeitplan: " + _applied.Title : "Ungedimmt";
+            if (_current == null || _current.IsUndimmed) s = ScheduleDimmed ? Texte.Get(TextId.StatusSchedule, _applied.Title) : Texte.Get(TextId.StatusUndimmed);
             else s = _current.Title;
-            if (_enforced != null) s += _enforced.IsUndimmed ? " (pausiert)" : " (erzwungen)";
+            if (_enforced != null) s += " " + (_enforced.IsUndimmed ? Texte.Get(TextId.StatusPaused) : Texte.Get(TextId.StatusEnforced));
             else if (_matchedBy != null && _current != null && !_current.IsUndimmed) s += " - " + _matchedBy;
-            if (_gameExitTimer.Enabled && _game != null) s += " (Spiel läuft noch)";
+            if (_gameExitTimer.Enabled && _game != null) s += " " + Texte.Get(TextId.StatusGameRunning);
             return s;
         }
 
@@ -773,7 +775,7 @@ namespace MonitorDimmer
             {
                 // oben im Menü fett (globale Vorgabe); im Projektordner bzw. ohne ZIP öffnet der Eintrag die Release-Seite
                 bool canInstall = Updater.CanInstall(_available) || Updater.RepairPending;
-                var install = Item(_installing ? "Update wird geladen ..." : "Update auf " + _available.Version + " installieren ...", MenuHelper.Download,
+                var install = Item(_installing ? Texte.Get(TextId.UpdateLoading) : Texte.Get(TextId.UpdateInstallMenu, _available.Version), MenuHelper.Download,
                     canInstall ? (Action)InstallUpdate : OpenReleasePage);
                 install.Font = new Font(menu.Font, FontStyle.Bold);
                 install.Enabled = !_installing;
@@ -782,8 +784,8 @@ namespace MonitorDimmer
             }
 
             // ---------- Modus ----------
-            menu.Items.Add(Section("Modus"));
-            var auto = Item("Automatik (Spiele erkennen)", MenuHelper.Auto, () => Enforce(null));
+            menu.Items.Add(Section(Texte.Get(TextId.Mode)));
+            var auto = Item(Texte.Get(TextId.AutomaticMode), MenuHelper.Auto, () => Enforce(null));
             auto.Checked = _enforced == null;
             auto.Radio = true;
             auto.ShortcutKeyDisplayString = HotkeyText("Automatic", null);
@@ -794,7 +796,7 @@ namespace MonitorDimmer
                 var item = Item(prof.Title, '\0', () => Enforce(prof));
                 item.Checked = _enforced == prof;
                 item.Radio = true;
-                item.ToolTipText = "Dieses Profil fest verwenden, bis wieder Automatik gewählt wird";
+                item.ToolTipText = Texte.Get(TextId.FixedProfileTip);
                 item.ShortcutKeyDisplayString = HotkeyText("SetProfile", prof.Name)
                     ?? (prof.IsUndimmed ? HotkeyText("TogglePause", null) : HotkeyText("EnforceProfile", prof.Name));
                 menu.Items.Add(item);
@@ -809,13 +811,13 @@ namespace MonitorDimmer
                 var owner = FindAutomaticProfile(c, out dummy);
                 if (owner != null)
                 {
-                    var known = Item(c.FileName + " ist in der Spieleliste", MenuHelper.Game, null);
+                    var known = Item(Texte.Get(TextId.InGameList, c.FileName), MenuHelper.Game, null);
                     known.Enabled = false;
                     menu.Items.Add(known);
                 }
                 else
                 {
-                    var add = Item(c.FileName + " zur Spieleliste hinzufügen", MenuHelper.Add, null);
+                    var add = Item(Texte.Get(TextId.AddToGameList, c.FileName), MenuHelper.Add, null);
                     add.ToolTipText = c.FullPath;
                     add.ShortcutKeyDisplayString = HotkeyText("AddForegroundProcess", null);
                     foreach (var p in _config.Profiles.Where(x => x.IsAutomatic))
@@ -827,53 +829,53 @@ namespace MonitorDimmer
                     menu.Items.Add(add);
                 }
             }
-            var reapply = Item("Profil erneut anwenden", MenuHelper.Refresh, () => Reapply("manuell"));
+            var reapply = Item(Texte.Get(TextId.ReapplyProfile), MenuHelper.Refresh, () => Reapply("manuell"));
             reapply.ShortcutKeyDisplayString = HotkeyText("Reapply", null);
             menu.Items.Add(reapply);
             menu.Items.Add(new ToolStripSeparator());
 
             // ---------- Fenster ----------
-            var mon = Item("Monitore anzeigen...", MenuHelper.Monitor, ShowMonitors);
+            var mon = Item(Texte.Get(TextId.ShowMonitorsMenu), MenuHelper.Monitor, ShowMonitors);
             mon.ShortcutKeyDisplayString = HotkeyText("ShowMonitors", null);
             menu.Items.Add(mon);
-            var games = Item("Spieleliste bearbeiten...", MenuHelper.Game, ShowGameList);
+            var games = Item(Texte.Get(TextId.EditGameListMenu), MenuHelper.Game, ShowGameList);
             games.ShortcutKeyDisplayString = HotkeyText("ShowGameList", null);
             menu.Items.Add(games);
-            menu.Items.Add(Item("Aktionen...", MenuHelper.Actions, ShowActions));
-            menu.Items.Add(Item("Zeitplan...", MenuHelper.Clock, ShowSchedule));
-            menu.Items.Add(Item("Tastenkürzel...", MenuHelper.Keyboard, ShowHotkeys));
+            menu.Items.Add(Item(Texte.Get(TextId.ActionsMenu), MenuHelper.Actions, ShowActions));
+            menu.Items.Add(Item(Texte.Get(TextId.ScheduleMenu), MenuHelper.Clock, ShowSchedule));
+            menu.Items.Add(Item(Texte.Get(TextId.HotkeysMenu), MenuHelper.Keyboard, ShowHotkeys));
             menu.Items.Add(new ToolStripSeparator());
 
             // ---------- Einstellungen ----------
-            var settings = Item("Einstellungen", MenuHelper.Settings, null);
-            settings.DropDownItems.Add(Item("Konfiguration bearbeiten", MenuHelper.Document, () => OpenFile(_configPath, true)));
-            settings.DropDownItems.Add(Item("Konfiguration neu laden", MenuHelper.Sync, () => ReloadConfig(false)));
-            settings.DropDownItems.Add(Item("Sicherungen öffnen", MenuHelper.History, OpenBackups));
-            settings.DropDownItems.Add(Item("Protokoll öffnen", MenuHelper.Log, () => OpenFile(Log.FilePath, true)));
-            settings.DropDownItems.Add(Item("Programmordner öffnen", MenuHelper.Folder, () => OpenFile(_baseDir, false)));
-            settings.DropDownItems.Add(Item("Datenordner öffnen", MenuHelper.Folder, () => OpenFile(_dataDir, false)));
-            settings.DropDownItems.Add(Item("Info über Monitor Dimmer", MenuHelper.Info, ShowInfo));
+            var settings = Item(Texte.Get(TextId.Settings), MenuHelper.Settings, null);
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.EditConfig), MenuHelper.Document, () => OpenFile(_configPath, true)));
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.ReloadConfigMenu), MenuHelper.Sync, () => ReloadConfig(false)));
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenBackups), MenuHelper.History, OpenBackups));
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenLog), MenuHelper.Log, () => OpenFile(Log.FilePath, true)));
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenProgramFolder), MenuHelper.Folder, () => OpenFile(_baseDir, false)));
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenDataFolder), MenuHelper.Folder, () => OpenFile(_dataDir, false)));
+            settings.DropDownItems.Add(Item(Texte.Get(TextId.About), MenuHelper.Info, ShowInfo));
             settings.DropDownItems.Add(new ToolStripSeparator());
             bool autoOn = Autostart.IsEnabled();
-            var autostart = Item("Mit Windows starten (mit Adminrechten)", MenuHelper.Startup, () => ToggleAutostart(autoOn));
+            var autostart = Item(Texte.Get(TextId.StartWithWindows), MenuHelper.Startup, () => ToggleAutostart(autoOn));
             autostart.IsToggle = true;
             autostart.ToggleOn = autoOn;
-            autostart.Text = "Mit Windows starten";
-            autostart.ToolTipText = autoOn ? "An: startet bei der Anmeldung mit Adminrechten" : "Aus: klicken, um den Autostart (mit Adminrechten) einzurichten";
+            autostart.ToolTipText = autoOn ? Texte.Get(TextId.AutostartOnTip) : Texte.Get(TextId.AutostartOffTip);
             // Platz rechts für den Schalter: Windows reserviert die Breite des "Tastenkürzel"-Texts
             autostart.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007";
             settings.DropDownItems.Add(autostart);
-            var smooth = Item("Sanft überblenden", MenuHelper.Brightness, ToggleSmooth);
+            var smooth = Item(Texte.Get(TextId.SmoothTransition), MenuHelper.Brightness, ToggleSmooth);
             smooth.IsToggle = true;
             smooth.ToggleOn = _config.SmoothTransition;
-            smooth.ToolTipText = "Helligkeit beim Profilwechsel in mehreren Schritten ändern statt springen";
+            smooth.ToolTipText = Texte.Get(TextId.SmoothTransitionTip);
             smooth.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007";
             settings.DropDownItems.Add(smooth);
+            settings.DropDownItems.Add(LanguageMenu(Item, StyleDropDown));
             StyleDropDown(settings);
             menu.Items.Add(settings);
             menu.Items.Add(new ToolStripSeparator());
 
-            menu.Items.Add(Item("Beenden", MenuHelper.Power, Quit));
+            menu.Items.Add(Item(Texte.Get(TextId.Exit), MenuHelper.Power, Quit));
             MenuHelper.AddBottomSpacer(menu, _menuScale);
         }
 
@@ -915,13 +917,10 @@ namespace MonitorDimmer
                 if (blocker != null)
                 {
                     Log.Warn("Autostart nicht eingerichtet: {0}", blocker);
-                    MessageBox.Show(blocker, "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(Texte.FromGerman(blocker), "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
-                if (MessageBox.Show("Monitor Dimmer startet dann bei jeder Anmeldung mit Administratorrechten, damit Aktionen wie " +
-                        "„Dienst beenden“ ohne Rückfrage laufen.\r\n\r\nMit Adminrechten laufen solche Aktionen nur, wenn sie unter " +
-                        "„Aktionen“ gespeichert (bestätigt) sind. Programme startet Monitor Dimmer immer ohne Adminrechte.\r\n\r\n" +
-                        "Autostart mit Adminrechten einrichten?", "Monitor Dimmer",
+                if (MessageBox.Show(Texte.Get(TextId.AutostartConfirm), "Monitor Dimmer",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             }
             Log.Info("Autostart wird {0}", currentlyOn ? "entfernt" : "eingerichtet");
@@ -933,8 +932,8 @@ namespace MonitorDimmer
             }).ContinueWith(t =>
             {
                 int r = t.Exception != null ? -1 : t.Result;
-                if (r < 0) ShowBalloon("Autostart konnte nicht geändert werden (Adminrechte abgelehnt?).", ToolTipIcon.Warning);
-                else ShowBalloon(r == 1 ? "Autostart ist eingerichtet." : "Autostart ist entfernt.");
+                if (r < 0) ShowBalloon(Texte.Get(TextId.AutostartFailed), ToolTipIcon.Warning);
+                else ShowBalloon(r == 1 ? Texte.Get(TextId.AutostartEnabled) : Texte.Get(TextId.AutostartDisabled));
             }, ui);
         }
 
@@ -986,18 +985,18 @@ namespace MonitorDimmer
             Func<Icon> icon = () => Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             _pageMonitors = new PageDef
             {
-                Text = "Monitore", Glyph = MenuHelper.Monitor,
+                Text = Texte.Get(TextId.PageMonitors), Glyph = MenuHelper.Monitor,
                 Create = () => new MonitorForm(_monitors, () => _config, () => ScheduleDimmed ? _applied : _current, icon())
             };
             _pageGames = new PageDef
             {
-                Text = "Spieleliste", Glyph = MenuHelper.Game,
+                Text = Texte.Get(TextId.PageGames), Glyph = MenuHelper.Game,
                 Create = () => new GameListForm(() => _config, SaveProcessList, SaveIgnoredFolders, icon()),
                 Save = f => ((GameListForm)f).SaveAll()
             };
             _pageHotkeys = new PageDef
             {
-                Text = "Tastenkürzel", Glyph = MenuHelper.Keyboard,
+                Text = Texte.Get(TextId.PageHotkeys), Glyph = MenuHelper.Keyboard,
                 Create = () => new HotkeyForm(_config, keys =>
                 {
                     string st;
@@ -1019,7 +1018,7 @@ namespace MonitorDimmer
             };
             _pageActions = new PageDef
             {
-                Text = "Aktionen", Glyph = MenuHelper.Actions,
+                Text = Texte.Get(TextId.PageActions), Glyph = MenuHelper.Actions,
                 Create = () =>
                 {
                     var def = DefaultListProfile();
@@ -1031,7 +1030,7 @@ namespace MonitorDimmer
             };
             _pageSchedule = new PageDef
             {
-                Text = "Zeitplan", Glyph = MenuHelper.Clock,
+                Text = Texte.Get(TextId.PageSchedule), Glyph = MenuHelper.Clock,
                 Create = () => new ScheduleForm(_config, icon()),
                 Save = f => SaveSchedule(((ScheduleForm)f).Result)
             };
@@ -1072,27 +1071,28 @@ namespace MonitorDimmer
         {
             var mb = new ModernMenuBuilder(anchor);
             var menu = mb.CreateMenu();
-            menu.Items.Add(mb.Item("Info über Monitor Dimmer", MenuHelper.Info, ShowInfo));
-            menu.Items.Add(mb.Item("Anleitung", MenuHelper.Document, () => OpenFile(Path.Combine(_baseDir, "Liesmich.txt"), true)));
-            menu.Items.Add(mb.Item("Protokoll öffnen", MenuHelper.Log, () => OpenFile(Log.FilePath, true)));
-            menu.Items.Add(mb.Item("Sicherungen öffnen", MenuHelper.History, OpenBackups));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.About), MenuHelper.Info, ShowInfo));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.Manual), MenuHelper.Document, () => OpenFile(Texte.ManualPath(_baseDir), true)));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.OpenLog), MenuHelper.Log, () => OpenFile(Log.FilePath, true)));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.OpenBackups), MenuHelper.History, OpenBackups));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(mb.Item("Konfiguration bearbeiten", MenuHelper.Document, () => OpenFile(_configPath, true)));
-            menu.Items.Add(mb.Item("Konfiguration neu laden", MenuHelper.Sync, () => ReloadConfig(false)));
-            menu.Items.Add(mb.Item("Programmordner öffnen", MenuHelper.Folder, () => OpenFile(_baseDir, false)));
-            menu.Items.Add(mb.Item("Datenordner öffnen", MenuHelper.Folder, () => OpenFile(_dataDir, false)));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.EditConfig), MenuHelper.Document, () => OpenFile(_configPath, true)));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.ReloadConfigMenu), MenuHelper.Sync, () => ReloadConfig(false)));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.OpenProgramFolder), MenuHelper.Folder, () => OpenFile(_baseDir, false)));
+            menu.Items.Add(mb.Item(Texte.Get(TextId.OpenDataFolder), MenuHelper.Folder, () => OpenFile(_dataDir, false)));
             menu.Items.Add(new ToolStripSeparator());
             bool autoOn = Autostart.IsEnabled();
-            var autostart = mb.Item("Mit Windows starten", MenuHelper.Startup, () => ToggleAutostart(autoOn));
+            var autostart = mb.Item(Texte.Get(TextId.StartWithWindows), MenuHelper.Startup, () => ToggleAutostart(autoOn));
             autostart.IsToggle = true;
             autostart.ToggleOn = autoOn;
             autostart.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007"; // Platz für den Schalter
             menu.Items.Add(autostart);
-            var smooth = mb.Item("Sanft überblenden", MenuHelper.Brightness, ToggleSmooth);
+            var smooth = mb.Item(Texte.Get(TextId.SmoothTransition), MenuHelper.Brightness, ToggleSmooth);
             smooth.IsToggle = true;
             smooth.ToggleOn = _config.SmoothTransition;
             smooth.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007";
             menu.Items.Add(smooth);
+            menu.Items.Add(LanguageMenu(mb.Item, mb.StyleDropDown));
             menu.Closed += (s, e) =>
             {
                 var w = anchor.FindForm() as MainWindow;
@@ -1115,10 +1115,10 @@ namespace MonitorDimmer
             if (_available == null || _updateLater || Demo.Active) { _main.HideUpdateBar(); return; }
             string blocker = Updater.InstallBlocker();
             if (blocker == null && _available.Problem != null)
-                blocker = "Monitor Dimmer installiert dieses Update nicht: " + _available.Problem + " " + (_available.ProblemDetail ?? "") + " Die Release-Seite ist trotzdem erreichbar.";
+                blocker = Texte.Get(TextId.UpdateNotInstallable, _available.Problem) + " " + (_available.ProblemDetail ?? "") + " " + Texte.Get(TextId.ReleasePageReachable);
             // nicht abgeschlossenes Update: „Jetzt aktualisieren“ bietet die Wiederherstellung an
             bool repair = blocker == Updater.PendingText;
-            if (repair) blocker += " Ein Klick stellt die vorherige Version wieder her.";
+            if (repair) blocker += " " + Texte.Get(TextId.ClickRestores);
             _main.ShowUpdateBar(_available.Version, (Updater.CanInstall(_available) || repair) && !_installing, blocker, InstallUpdate, OpenReleasePage, () => _updateLater = true);
         }
 
@@ -1149,7 +1149,7 @@ namespace MonitorDimmer
             catch (Exception ex)
             {
                 Log.Error("Tastenkürzel speichern: {0}", ex.Message);
-                return "Tastenkürzel konnten nicht gespeichert werden: " + ex.Message;
+                return Texte.Get(TextId.HotkeysSaveFailed) + " " + ex.Message;
             }
             finally
             {
@@ -1171,11 +1171,71 @@ namespace MonitorDimmer
             catch (Exception ex)
             {
                 Log.Error("Zeitplan speichern: {0}", ex.Message);
-                return "Zeitplan konnte nicht gespeichert werden: " + ex.Message;
+                return Texte.Get(TextId.ScheduleSaveFailed) + " " + ex.Message;
             }
             finally
             {
                 _configWatcher.EnableRaisingEvents = true;
+            }
+        }
+
+        /// <summary>
+        /// Untermenü „Sprache“ (Automatisch / Deutsch / English) für das Tray-Menü und „Extras“ im Fenster; die Wahl gilt
+        /// sofort (einzelner Schalter im Menü, globale Vorgabe „Sprachen“).
+        /// </summary>
+        private GlyphMenuItem LanguageMenu(Func<string, char, Action, GlyphMenuItem> item, Action<ToolStripMenuItem> style)
+        {
+            var selected = Texte.ParseLanguage(_config.Language);
+            var lang = item(Texte.Get(TextId.Language), MenuHelper.Language, null);
+            foreach (var option in new[] { UiLanguage.Auto, UiLanguage.DE, UiLanguage.EN })
+            {
+                var o = option;
+                var it = item(Texte.LanguageName(o), '\0', () => _sync.Post(_ => SetLanguage(o), null)); // erst nach dem Schließen des Menüs
+                it.Checked = selected == o;
+                it.Radio = true;
+                lang.DropDownItems.Add(it);
+            }
+            style(lang);
+            return lang;
+        }
+
+        /// <summary>Sprache speichern und sofort anwenden; ein offenes Fenster baut sich in der neuen Sprache neu auf.</summary>
+        private void SetLanguage(UiLanguage selection)
+        {
+            if (Texte.ParseLanguage(_config.Language) == selection) return;
+            // ungespeicherte Änderungen im Fenster: erst nachfragen (Nein = Sprache bleibt, nichts geht verloren)
+            bool open = _main != null && !_main.IsDisposed;
+            int page = -1;
+            if (open && _main.Visible)
+            {
+                if (!_main.ConfirmDiscard()) return;
+                page = Array.IndexOf(new[] { _pageMonitors, _pageGames, _pageActions, _pageSchedule, _pageHotkeys }, _main.Current);
+            }
+            _configWatcher.EnableRaisingEvents = false;
+            try
+            {
+                AppConfig.SetRootValue(_configPath, "Language", selection == UiLanguage.Auto ? "" : selection.ToString());
+                Log.Info("Sprache: {0}", selection);
+                ReloadConfig(true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Einstellung speichern: {0}", ex.Message);
+                ShowBalloon(Texte.Get(TextId.SettingSaveFailed) + "\r\n" + ex.Message, ToolTipIcon.Error);
+                return;
+            }
+            finally
+            {
+                _configWatcher.EnableRaisingEvents = true;
+            }
+            UpdateTrayText();
+            // Fenster und Seiten neu anlegen (Beschriftungen in der neuen Sprache), dieselbe Seite wieder öffnen
+            if (open) { _main.ForceClose(); _main = null; }
+            _pageMonitors = null;
+            if (page >= 0)
+            {
+                CreatePages();
+                OpenPage(new[] { _pageMonitors, _pageGames, _pageActions, _pageSchedule, _pageHotkeys }[page]);
             }
         }
 
@@ -1193,7 +1253,7 @@ namespace MonitorDimmer
             catch (Exception ex)
             {
                 Log.Error("Einstellung speichern: {0}", ex.Message);
-                ShowBalloon("Einstellung konnte nicht gespeichert werden:\r\n" + ex.Message, ToolTipIcon.Error);
+                ShowBalloon(Texte.Get(TextId.SettingSaveFailed) + "\r\n" + ex.Message, ToolTipIcon.Error);
             }
             finally
             {
@@ -1214,8 +1274,7 @@ namespace MonitorDimmer
                 if (sealError != null)
                 {
                     Log.Warn("Prüfwert der Aktionen: {0}", sealError);
-                    ShowBalloon("Aktionen gespeichert, aber nicht für Adminrechte bestätigt: " + sealError +
-                        "\r\nAktionen wie „Dienst beenden“ laufen mit Adminrechten erst nach der Bestätigung.", ToolTipIcon.Warning);
+                    ShowBalloon(Texte.Get(TextId.ActionsSavedUnconfirmed, Texte.FromGerman(sealError)), ToolTipIcon.Warning);
                 }
                 ActionSeal.SetConfig(_config, _configPath, _resourcesDir);
                 return null;
@@ -1223,7 +1282,7 @@ namespace MonitorDimmer
             catch (Exception ex)
             {
                 Log.Error("Aktionen speichern: {0}", ex.Message);
-                return "Aktionen konnten nicht gespeichert werden: " + ex.Message;
+                return Texte.Get(TextId.ActionsSaveFailed) + " " + ex.Message;
             }
             finally
             {
@@ -1279,8 +1338,7 @@ namespace MonitorDimmer
         private void WarnUnconfirmedActions()
         {
             Log.Warn("Aktionen mit Adminrechten sind nicht bestätigt (Prüfwert fehlt oder passt nicht) - sie werden übersprungen.");
-            ShowBalloon("Aktionen wie „Dienst beenden“ sind für Adminrechte nicht bestätigt und werden übersprungen.\r\n" +
-                "Klicken, um die Aktionen zu prüfen und zu speichern.", ToolTipIcon.Warning);
+            ShowBalloon(Texte.Get(TextId.ActionsUnconfirmedBalloon), ToolTipIcon.Warning);
             _balloonOpensActions = true;
         }
 
@@ -1299,8 +1357,7 @@ namespace MonitorDimmer
                 {
                     if (t.Exception != null || !t.Result || _exiting) return;
                     Log.Warn("Autostart mit Adminrechten, aber {0} liegt in einem ungeschützten Ordner.", exe);
-                    ShowBalloon("Monitor Dimmer startet mit Adminrechten aus einem Ordner, in den auch andere Programme schreiben dürfen.\r\n" +
-                        "Bitte nach „Programme“ verschieben und den Autostart neu einrichten.", ToolTipIcon.Warning);
+                    ShowBalloon(Texte.Get(TextId.UnsafeFolderBalloon), ToolTipIcon.Warning);
                 }, ui);
         }
 
@@ -1312,10 +1369,10 @@ namespace MonitorDimmer
         private UpdateStatus UpdateStatusNow()
         {
             DateTime last = Updater.LastCheck;
-            string when = last == DateTime.MinValue ? "" : "Zuletzt geprüft " + last.ToLocalTime().ToString("dd.MM.yyyy");
+            string when = last == DateTime.MinValue ? "" : Texte.Get(TextId.LastChecked, Texte.Date(last.ToLocalTime()));
             if (_available != null)
             {
-                var a = new UpdateStatus(UpdateKind.Available, "Version " + _available.Version + " verfügbar", when);
+                var a = new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, _available.Version), when);
                 if (_available.Problem != null)
                 {
                     // nicht signiert bzw. Signatur ungültig: Kurzmeldung mit „Details“, installiert wird nicht
@@ -1324,13 +1381,13 @@ namespace MonitorDimmer
                 else if (_installError != null)
                 {
                     // automatisches Aktualisieren gescheitert: Kurzmeldung mit „Details“ statt der letzten Prüfung
-                    a = new UpdateStatus(UpdateKind.Available, a.Title, "Update fehlgeschlagen.") { More = _installError.Message };
+                    a = new UpdateStatus(UpdateKind.Available, a.Title, Texte.Get(TextId.UpdateFailedShort)) { More = _installError.Message };
                 }
                 return a;
             }
             if (_updateError != null) return _updateError;
-            if (last == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, "Noch nicht geprüft", "");
-            return new UpdateStatus(UpdateKind.Current, "Aktuell", when);
+            if (last == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.NotCheckedYet), "");
+            return new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), when);
         }
 
         private System.Threading.Tasks.Task<UpdateStatus> CheckForUpdates(bool manual)
@@ -1381,8 +1438,8 @@ namespace MonitorDimmer
                             // Hinweis im Infobereich einmal je Version und Programmstart
                             _notifiedVersion = release.Version;
                             bool canInstall = Updater.CanInstall(release);
-                            ShowBalloon("Neue Version " + release.Version + " verfügbar – installiert ist " + AppInfo.Version + ".\r\n" +
-                                (canInstall ? "Klicken zum Aktualisieren." : "Download über die Release-Seite (Menü)."), ToolTipIcon.Info);
+                            ShowBalloon(Texte.Get(TextId.UpdateBarText, release.Version, AppInfo.Version) + "\r\n" +
+                                (canInstall ? Texte.Get(TextId.ClickToUpdate) : Texte.Get(TextId.DownloadViaReleasePage)), ToolTipIcon.Info);
                             _balloonIsUpdate = canInstall;
                         }
                     }
@@ -1492,19 +1549,18 @@ namespace MonitorDimmer
             if (!Updater.CanInstall(release))
             {
                 // Projektordner, nicht signiert oder ohne passendes ZIP: nie ersetzen, Release-Seite anbieten
-                string why = Updater.InstallBlocker() ?? (release.Problem != null ? "Monitor Dimmer installiert dieses Update nicht: " + release.Problem +
+                string why = Updater.InstallBlocker() ?? (release.Problem != null ? Texte.Get(TextId.UpdateNotInstallable, release.Problem) +
                     (string.IsNullOrEmpty(release.ProblemDetail) ? "" : "\r\n\r\n" + release.ProblemDetail) : Updater.NoZip);
-                if (MessageBox.Show(why + "\r\n\r\nRelease-Seite auf GitHub öffnen?", "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                if (MessageBox.Show(why + "\r\n\r\n" + Texte.Get(TextId.OpenReleasePageQuestion), "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenReleasePage();
                 return;
             }
-            if (MessageBox.Show("Monitor Dimmer wird beendet, auf Version " + release.Version + " aktualisiert und neu gestartet. Einstellungen bleiben erhalten." +
-                    "\r\n\r\nJetzt aktualisieren?",
+            if (MessageBox.Show(Texte.Get(TextId.UpdateConfirm, release.Version),
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             _installing = true;
             Work.CloseGate(); // ab der Bestätigung keine neuen Aktionen
             Log.Info("Lade Version {0} ...", release.Version);
-            ShowBalloon("Lade Version " + release.Version + " ...");
+            ShowBalloon(Texte.Get(TextId.LoadingVersion, release.Version));
             var ui = System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext();
             bool tray = _main == null || _main.IsDisposed || !_main.Visible; // Fenster zu: danach nur im Infobereich starten
             System.Threading.Tasks.Task.Factory.StartNew(() => InstallWhenIdle(release, tray))

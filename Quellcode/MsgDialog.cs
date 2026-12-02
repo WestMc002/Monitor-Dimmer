@@ -132,11 +132,11 @@ namespace MonitorDimmer
             var defs = new List<KeyValuePair<string, DialogResult>>();
             switch (buttons)
             {
-                case MessageBoxButtons.OKCancel: defs.Add(Pair("OK", DialogResult.OK)); defs.Add(Pair("Abbrechen", DialogResult.Cancel)); break;
-                case MessageBoxButtons.YesNo: defs.Add(Pair("Ja", DialogResult.Yes)); defs.Add(Pair("Nein", DialogResult.No)); break;
-                case MessageBoxButtons.YesNoCancel: defs.Add(Pair("Ja", DialogResult.Yes)); defs.Add(Pair("Nein", DialogResult.No)); defs.Add(Pair("Abbrechen", DialogResult.Cancel)); break;
-                case MessageBoxButtons.RetryCancel: defs.Add(Pair("Wiederholen", DialogResult.Retry)); defs.Add(Pair("Abbrechen", DialogResult.Cancel)); break;
-                case MessageBoxButtons.AbortRetryIgnore: defs.Add(Pair("Abbrechen", DialogResult.Abort)); defs.Add(Pair("Wiederholen", DialogResult.Retry)); defs.Add(Pair("Ignorieren", DialogResult.Ignore)); break;
+                case MessageBoxButtons.OKCancel: defs.Add(Pair("OK", DialogResult.OK)); defs.Add(Pair(Texte.Get(TextId.Cancel), DialogResult.Cancel)); break;
+                case MessageBoxButtons.YesNo: defs.Add(Pair(Texte.Get(TextId.Yes), DialogResult.Yes)); defs.Add(Pair(Texte.Get(TextId.No), DialogResult.No)); break;
+                case MessageBoxButtons.YesNoCancel: defs.Add(Pair(Texte.Get(TextId.Yes), DialogResult.Yes)); defs.Add(Pair(Texte.Get(TextId.No), DialogResult.No)); defs.Add(Pair(Texte.Get(TextId.Cancel), DialogResult.Cancel)); break;
+                case MessageBoxButtons.RetryCancel: defs.Add(Pair(Texte.Get(TextId.Retry), DialogResult.Retry)); defs.Add(Pair(Texte.Get(TextId.Cancel), DialogResult.Cancel)); break;
+                case MessageBoxButtons.AbortRetryIgnore: defs.Add(Pair(Texte.Get(TextId.Abort), DialogResult.Abort)); defs.Add(Pair(Texte.Get(TextId.Retry), DialogResult.Retry)); defs.Add(Pair(Texte.Get(TextId.Ignore), DialogResult.Ignore)); break;
                 default: defs.Add(Pair("OK", DialogResult.OK)); break;
             }
             int defIndex = def == MessageBoxDefaultButton.Button2 ? 1 : def == MessageBoxDefaultButton.Button3 ? 2 : 0;

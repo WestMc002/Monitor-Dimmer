@@ -644,7 +644,7 @@ namespace MonitorDimmer
         internal AboutDialog(Form owner)
         {
             Theme.Refresh();
-            Text = "Info über Monitor Dimmer";
+            Text = Texte.Get(TextId.About);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             // Normaler Rahmen wie bei den Hauptfenstern (Icon mit gleichem Abstand), Größe bleibt fest
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -693,13 +693,13 @@ namespace MonitorDimmer
 
             // ---------- Karte mit Eckdaten ----------
             // Screenshots: keine Prüfung, Stand fest "Aktuell" (globale Vorgabe)
-            string today = "Zuletzt geprüft " + DateTime.Now.ToString("dd.MM.yyyy");
+            string today = Texte.Get(TextId.LastChecked, Texte.Date(DateTime.Now));
             var updates = Demo.Active ? new UpdateHooks
             {
-                Status = () => new UpdateStatus(UpdateKind.Current, "Aktuell", today),
+                Status = () => new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), today),
                 Auto = () => true,
                 SetAuto = on => { },
-                CheckNow = () => System.Threading.Tasks.Task.FromResult(new UpdateStatus(UpdateKind.Current, "Aktuell", today)),
+                CheckNow = () => System.Threading.Tasks.Task.FromResult(new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), today)),
                 CanInstall = () => false,
                 AutoInstall = () => false,
                 SetAutoInstall = on => { }
@@ -712,28 +712,28 @@ namespace MonitorDimmer
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             var tip = new ModernToolTip();
             string built;
-            try { built = File.GetLastWriteTime(Application.ExecutablePath).ToString("dd.MM.yyyy"); }
+            try { built = Texte.Date(File.GetLastWriteTime(Application.ExecutablePath)); }
             catch { built = "-"; }
-            AddRow(table, tip, "Entwickler", "Günther Schoder");
-            AddRow(table, tip, "Erstellt", built);
-            AddRow(table, tip, "Farbschema", (Theme.Dark ? "dunkel" : "hell") + " (folgt Windows)");
-            AddRow(table, tip, "Programm", Demo.Active ? @"C:\Tools\Monitor Dimmer" : Application.StartupPath); // Screenshots: kein privater Pfad
+            AddRow(table, tip, Texte.Get(TextId.Developer), "Günther Schoder");
+            AddRow(table, tip, Texte.Get(TextId.Built), built);
+            AddRow(table, tip, Texte.Get(TextId.ColorScheme), Texte.Get(Theme.Dark ? TextId.SchemeDark : TextId.SchemeLight));
+            AddRow(table, tip, Texte.Get(TextId.ProgramRow), Demo.Active ? @"C:\Tools\Monitor Dimmer" : Application.StartupPath); // Screenshots: kein privater Pfad
             if (updates != null) AddUpdateRows(table, updates);
             card.Controls.Add(table);
             Controls.Add(card);
             y += card.Height + S(24);
 
             // ---------- Knöpfe ----------
-            var manual = new ModernButton("Anleitung", MenuHelper.Document, false, k);
-            manual.Click += (s, e) => Open(Path.Combine(Application.StartupPath, "Liesmich.txt"), true);
-            var backups = new ModernButton("Sicherungen", MenuHelper.Folder, false, k);
+            var manual = new ModernButton(Texte.Get(TextId.Manual), MenuHelper.Document, false, k);
+            manual.Click += (s, e) => Open(Texte.ManualPath(Application.StartupPath), true);
+            var backups = new ModernButton(Texte.Get(TextId.Backups), MenuHelper.Folder, false, k);
             backups.Click += (s, e) =>
             {
                 string dir = Path.Combine(AppData.Configurations, "Sicherungen");
                 try { Directory.CreateDirectory(dir); } catch { }
                 Open(dir, false);
             };
-            var close = new ModernButton("Schließen", '\0', true, k) { DialogResult = DialogResult.Cancel };
+            var close = new ModernButton(Texte.Get(TextId.Close), '\0', true, k) { DialogResult = DialogResult.Cancel };
             int gap = S(14);
             int total = manual.Width + backups.Width + close.Width + 2 * gap;
             int bx = (W - total) / 2;
@@ -817,7 +817,7 @@ namespace MonitorDimmer
             if (withInstall) t.RowStyles.Add(new RowStyle(SizeType.Absolute, S(32)));
             t.Controls.Add(new Label
             {
-                Text = "Updates",
+                Text = Texte.Get(TextId.Updates),
                 ForeColor = Ui.Muted,
                 BackColor = Ui.Card,
                 AutoSize = false,
@@ -832,7 +832,7 @@ namespace MonitorDimmer
             var glyph = new StatusGlyph(k) { BackColor = Ui.Card, Size = new Size(S(20), S(22)), Location = new Point(0, S(2)) };
             var title = new Label { ForeColor = Ui.Text, BackColor = Ui.Card, AutoSize = false, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
             var detail = new Label { ForeColor = Ui.Muted, BackColor = Ui.Card, AutoSize = false, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Font = small };
-            var more = new Label { Text = "Details", ForeColor = Ui.AccentText, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Font = small, Cursor = Cursors.Hand, Visible = false };
+            var more = new Label { Text = Texte.Get(TextId.Details), ForeColor = Ui.AccentText, BackColor = Ui.Card, AutoSize = false, UseMnemonic = false, TextAlign = ContentAlignment.TopLeft, Font = small, Cursor = Cursors.Hand, Visible = false };
             // aufgeklapptes Feld mit dem technischen Originaltext (markier- und kopierbar)
             var box = new Panel { BackColor = Ui.Back, Visible = false, Padding = new Padding(S(8), S(6), S(8), S(6)) };
             var boxText = new TextBox
@@ -848,11 +848,11 @@ namespace MonitorDimmer
                 TabStop = false
             };
             box.Controls.Add(boxText);
-            var check = new ModernButton("Jetzt prüfen", MenuHelper.Refresh, false, k) { Margin = Padding.Empty };
-            var install = new ModernButton("Aktualisieren", MenuHelper.Download, true, k) { Margin = Padding.Empty };
-            var page = new ModernButton("Release-Seite", MenuHelper.Link, false, k) { Margin = Padding.Empty };
+            var check = new ModernButton(Texte.Get(TextId.CheckNow), MenuHelper.Refresh, false, k) { Margin = Padding.Empty };
+            var install = new ModernButton(Texte.Get(TextId.UpdateButton), MenuHelper.Download, true, k) { Margin = Padding.Empty };
+            var page = new ModernButton(Texte.Get(TextId.ReleasePage), MenuHelper.Link, false, k) { Margin = Padding.Empty };
             var tip = new ModernToolTip();
-            tip.SetToolTip(install, "Programm beenden, auf die neue Version aktualisieren und neu starten");
+            tip.SetToolTip(install, Texte.Get(TextId.UpdateInstallTip));
             foreach (var b in new[] { check, install, page })
             {
                 b.HeightUnits = 30;
@@ -908,7 +908,7 @@ namespace MonitorDimmer
                 else on = false;
                 open = on;
                 boxText.Text = moreText;
-                more.Text = open ? "Weniger" : "Details";
+                more.Text = Texte.Get(open ? TextId.Less : TextId.Details);
                 box.Visible = open;
                 int d = want - boxHeight;
                 boxHeight = want;
@@ -947,7 +947,7 @@ namespace MonitorDimmer
 
             check.Click += async (s, e) =>
             {
-                show(new UpdateStatus(UpdateKind.Checking, "Prüfe auf GitHub …", ""));
+                show(new UpdateStatus(UpdateKind.Checking, Texte.Get(TextId.CheckingGitHub), ""));
                 UpdateStatus st;
                 try { st = await updates.CheckNow(); }
                 catch (Exception ex) { st = UpdateStatus.FromError(ex); }
@@ -967,7 +967,7 @@ namespace MonitorDimmer
             var auto = new ModernCheck("", k) { Checked = updates.Auto(), BackColor = Ui.Card, Dock = DockStyle.Right, Width = S(46) };
             var autoText = new Label
             {
-                Text = "Automatisch prüfen",
+                Text = Texte.Get(TextId.AutoCheck),
                 ForeColor = Ui.Text,
                 BackColor = Ui.Card,
                 Dock = DockStyle.Fill,
@@ -987,7 +987,7 @@ namespace MonitorDimmer
             var inst = new ModernCheck("", k) { Checked = updates.AutoInstall(), BackColor = Ui.Card, Dock = DockStyle.Right, Width = S(46) };
             var instText = new Label
             {
-                Text = "Automatisch aktualisieren",
+                Text = Texte.Get(TextId.AutoUpdate),
                 ForeColor = Ui.Text,
                 BackColor = Ui.Card,
                 Dock = DockStyle.Fill,
@@ -995,8 +995,7 @@ namespace MonitorDimmer
                 AutoEllipsis = true,
                 Cursor = Cursors.Hand
             };
-            const string instTip = "Eine neue Version ohne Rückfrage installieren, sobald Monitor Dimmer nicht beschäftigt ist. " +
-                "Monitor Dimmer startet danach von selbst neu (im Infobereich, wenn das Fenster vorher zu war).";
+            string instTip = Texte.Get(TextId.AutoUpdateTip);
             tip.SetToolTip(inst, instTip);
             tip.SetToolTip(instText, instTip);
             instText.Click += (s, e) => { if (inst.Enabled) inst.Checked = !inst.Checked; };

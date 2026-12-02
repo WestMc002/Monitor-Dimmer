@@ -5,6 +5,11 @@ Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
 Eigenschaften > Details der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.92.2026.1202 Zweisprachig: Oberfläche, Meldungen und Anleitung auf
+                 Deutsch und Englisch (Readme.txt); die Sprache richtet sich
+                 nach Windows und lässt sich unter Einstellungen > Sprache
+                 bzw. Extras > Sprache fest einstellen. Protokoll und
+                 technische Details bleiben deutsch
   2.91.2026.1130 Update: Ab der Bestätigung eines Updates starten keine
                  neuen Aktionen oder Skripte mehr (sie werden zurück-
                  gestellt); laufende werden abgewartet und unmittelbar vor
@@ -257,6 +262,17 @@ ERSTER START
 
 WAS IST NEU
 -----------
+- Sprache: Oberfläche, Menüs, Meldungen und Hinweise gibt es auf Deutsch
+  und Englisch. Automatisch gilt die Windows-Anzeigesprache (Deutsch bei
+  "de", sonst Englisch); fest einstellen über Einstellungen > Sprache im
+  Tray-Menü bzw. Extras > Sprache im Fenster ("Automatisch", "Deutsch",
+  "English"). Die Wahl gilt sofort und steht in der Konfiguration unter
+  <Language> ("", "DE" oder "EN"). Die Anleitung öffnet sich in der
+  eingestellten Sprache (Liesmich.txt bzw. Readme.txt). Meldungen und
+  Ergebnisse von Aktionen (auch "Jetzt testen" und die Gründe der
+  Skriptprüfung) erscheinen in der eingestellten Sprache. Deutsch bleiben
+  das Protokoll (Textdatei, wird deutsch geschrieben), technische Details
+  ("Details") und die Namen der Profile aus der Konfiguration.
 - Zeitplan (Seite "Zeitplan"): In einem Zeitraum, z. B. 20:00 bis 07:00
   Uhr, bekommen die Monitore im Leerlauf die Werte eines Profils statt
   "Ungedimmt". Das gilt, solange die Automatik aktiv ist und kein Spiel
@@ -287,7 +303,7 @@ WAS IST NEU
   angepinnt klappt sie auch aus, wenn die Maus kurz darauf verweilt. Unten
   in der Navigation öffnet "Extras" ein Menü (Info, Anleitung, Protokoll,
   Sicherungen, Konfiguration, Programm- und Datenordner, Mit Windows
-  starten, Sanft überblenden); "Beenden" beendet das Programm ganz.
+  starten, Sanft überblenden, Sprache); "Beenden" beendet das Programm ganz.
   "Speichern" und "Abbrechen" stehen einmal unten im Fenster und gelten
   für alle Seiten: Ein Seitenwechsel verwirft nichts, die Änderungen
   werden über alle Seiten gesammelt und gemeinsam gespeichert. Wer das
@@ -451,7 +467,8 @@ WAS IST NEU
 - Info-Fenster: Klick auf die blaue Versionsnummer oben auf einer Seite oder
   Tray-Menü > Einstellungen > "Info über Monitor Dimmer". Zeigt Logo,
   Version, Entwickler, Erstelldatum, Farbschema und Programmordner, dazu
-  Knöpfe für die Anleitung (Liesmich.txt) und die Konfigurations-Sicherungen.
+  Knöpfe für die Anleitung (Liesmich.txt bzw. Readme.txt) und die
+  Konfigurations-Sicherungen.
 - Eigenes Icon (Resources\MonitorDimmer.ico). Ein anderes Tray-Icon (.ico
   in Resources) lässt sich über <CustomTrayIconFilePath> wählen.
 - Flachere Ordnerstruktur: Configurations, Resources, TraceLogs und
@@ -467,8 +484,10 @@ WAS IST NEU
   im Fenster erscheint oben eine Hinweisleiste mit "Jetzt aktualisieren",
   "Release-Seite" und "Später".
   Installieren: Das Programm lädt die ZIP-Datei, beendet sich (die Monitore
-  werden dabei entdimmt), ersetzt "Monitor Dimmer.exe" und Liesmich.txt und
-  startet neu. Konfiguration, Spieleliste und Protokolle bleiben erhalten.
+  werden dabei entdimmt), ersetzt "Monitor Dimmer.exe", Liesmich.txt und
+  Readme.txt und startet neu (Readme.txt kommt erst mit dem nächsten
+  Update nach 2.92 auf den PC, weil das Update-Skript aus der bisherigen
+  Version stammt). Konfiguration, Spieleliste und Protokolle bleiben erhalten.
   Ohne Schreibrechte im Programmordner fragt Windows nach Adminrechten.
   Installiert wird nur ein Update, dessen Manifest mit dem Schlüssel des
   Herausgebers signiert ist (Monitor-Dimmer-<Version>.manifest im Release);

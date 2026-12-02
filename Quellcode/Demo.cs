@@ -43,6 +43,7 @@ namespace MonitorDimmer
             try
             {
                 Active = true;
+                Texte.Language = UiLanguage.DE; // Screenshots für GitHub bleiben deutsch (globale Vorgabe)
                 Directory.CreateDirectory(outDir);
                 try { File.Delete(Path.Combine(outDir, "Fehler.txt")); } catch { }
                 Directory.CreateDirectory(temp);
@@ -94,11 +95,11 @@ namespace MonitorDimmer
                         }
 
                         // Hauptfenster mit Navigation, je Seite ein Bild
-                        var games = new PageDef { Text = "Spieleliste", Glyph = MenuHelper.Game, Create = () => new GameListForm(() => cfg, (p, l) => { }, l => { }, icon) };
-                        var actions = new PageDef { Text = "Aktionen", Glyph = MenuHelper.Actions, Create = () => new ActionsForm(cfg, temp, dimmed.Name, icon, false) };
-                        var hotkeys = new PageDef { Text = "Tastenkürzel", Glyph = MenuHelper.Keyboard, Create = () => new HotkeyForm(cfg, k => "", icon) };
-                        var monitors = new PageDef { Text = "Monitore", Glyph = MenuHelper.Monitor, Create = () => new MonitorForm(manager, () => cfg, () => dimmed, icon) };
-                        var schedule = new PageDef { Text = "Zeitplan", Glyph = MenuHelper.Clock, Create = () => new ScheduleForm(cfg, icon) };
+                        var games = new PageDef { Text = Texte.Get(TextId.PageGames), Glyph = MenuHelper.Game, Create = () => new GameListForm(() => cfg, (p, l) => { }, l => { }, icon) };
+                        var actions = new PageDef { Text = Texte.Get(TextId.PageActions), Glyph = MenuHelper.Actions, Create = () => new ActionsForm(cfg, temp, dimmed.Name, icon, false) };
+                        var hotkeys = new PageDef { Text = Texte.Get(TextId.PageHotkeys), Glyph = MenuHelper.Keyboard, Create = () => new HotkeyForm(cfg, k => "", icon) };
+                        var monitors = new PageDef { Text = Texte.Get(TextId.PageMonitors), Glyph = MenuHelper.Monitor, Create = () => new MonitorForm(manager, () => cfg, () => dimmed, icon) };
+                        var schedule = new PageDef { Text = Texte.Get(TextId.PageSchedule), Glyph = MenuHelper.Clock, Create = () => new ScheduleForm(cfg, icon) };
                         using (var main = new MainWindow(new List<PageDef> { monitors, games, actions, schedule, hotkeys }, icon, c => { }, () => { }))
                         {
                             main.ShowInTaskbar = false;

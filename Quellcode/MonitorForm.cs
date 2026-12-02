@@ -62,7 +62,7 @@ namespace MonitorDimmer
             _config = config;
             _current = current;
 
-            Text = "Monitor Dimmer - Monitore";
+            Text = "Monitor Dimmer - " + Texte.Get(TextId.PageMonitors);
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.Manual;
             // Normaler Rahmen (Icon mit gleichem Abstand wie in den anderen Fenstern),
@@ -79,8 +79,8 @@ namespace MonitorDimmer
             _canvas.Paint += OnCanvasPaint;
 
             // ---------- Kopf ----------
-            _header = new HeaderPanel("Monitore", "Anordnung, Helligkeit und Kontrast der Monitore und Werte je Profil", k);
-            var refresh = new ModernButton("Aktualisieren", '\uE72C', false, k);
+            _header = new HeaderPanel(Texte.Get(TextId.PageMonitors), Texte.Get(TextId.MonitorsSubtitle), k);
+            var refresh = new ModernButton(Texte.Get(TextId.Refresh), '\uE72C', false, k);
             refresh.Click += (s, e) => RefreshData();
             _header.SetRight(refresh);
 
@@ -88,17 +88,16 @@ namespace MonitorDimmer
             _footer = new Panel { Dock = DockStyle.Bottom, BackColor = CBack, Padding = new Padding((int)(28 * k), 0, (int)(28 * k), 0) };
             var actions = new Panel { Dock = DockStyle.Top, Height = (int)(72 * k), BackColor = CBack };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, (int)(16 * k), 0, 0) };
-            _identify = new ModernButton("Nummern ausblenden", '\uE7B3', true, k);
+            _identify = new ModernButton(Texte.Get(TextId.HideNumbers), '\uE7B3', true, k);
             _identify.Click += (s, e) => { if (_overlays.Count > 0) HideOverlays(); else ShowOverlays(); };
             left.Controls.Add(_identify);
-            var close = new ModernButton("Schließen", '\0', false, k) { Margin = new Padding(0) };
+            var close = new ModernButton(Texte.Get(TextId.Close), '\0', false, k) { Margin = new Padding(0) };
             close.Click += (s, e) => Close();
             var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = CBack, Padding = new Padding(0, (int)(16 * k), 0, 0) };
             right.Controls.Add(close);
             actions.Controls.Add(left);
             actions.Controls.Add(right);
-            var info = new InfoBanner("Die große Nummer entspricht Handle=\"...\" in der Konfiguration (Datenordner\\Configurations\\Default.xml).\n" +
-                "Solange diese Seite zu sehen ist, steht sie auch groß auf jedem Monitor. Ein Klick auf die Einblendung blendet sie aus.", k) { Dock = DockStyle.Top };
+            var info = new InfoBanner(Texte.Get(TextId.MonitorsBanner), k) { Dock = DockStyle.Top };
             _footer.Controls.Add(info);
             _footer.Controls.Add(actions);
             _footer.Height = actions.Height + info.Height;
@@ -132,9 +131,9 @@ namespace MonitorDimmer
             for (int i = 0; i < ordered.Count; i++)
             {
                 string pos = "";
-                if (ordered.Count == 2) pos = i == 0 ? "links" : "rechts";
-                else if (ordered.Count == 3) pos = i == 0 ? "links" : i == 1 ? "Mitte" : "rechts";
-                else if (ordered.Count > 3) pos = (i + 1) + ". von links";
+                if (ordered.Count == 2) pos = Texte.Get(i == 0 ? TextId.PosLeft : TextId.PosRight);
+                else if (ordered.Count == 3) pos = Texte.Get(i == 0 ? TextId.PosLeft : i == 1 ? TextId.PosMiddle : TextId.PosRight);
+                else if (ordered.Count > 3) pos = Texte.Get(TextId.PosNthFromLeft, i + 1);
                 ordered[i].PositionName = pos;
             }
 
@@ -175,7 +174,7 @@ namespace MonitorDimmer
                 _overlays.Add(o);
                 o.Show();
             }
-            _identify.Text = "Nummern ausblenden";
+            _identify.Text = Texte.Get(TextId.HideNumbers);
             _identify.Glyph = '\uE7B3';
         }
 
@@ -187,7 +186,7 @@ namespace MonitorDimmer
             foreach (var o in _overlays) { o.Close(); o.Dispose(); }
             if (_overlays.Count > 0 && byUser) _overlaysHiddenByUser = true;
             _overlays.Clear();
-            _identify.Text = "Nummern auf Monitoren zeigen";
+            _identify.Text = Texte.Get(TextId.ShowNumbers);
             _identify.Glyph = '\uE7B3';
         }
 
@@ -234,7 +233,7 @@ namespace MonitorDimmer
             {
                 using (var f = new Font("Segoe UI", 11f))
                 using (var b = new SolidBrush(CMuted))
-                    g.DrawString("Keine Monitore mit DDC/CI gefunden.", f, b, pad, y + S(20));
+                    g.DrawString(Texte.Get(TextId.NoDdcMonitors), f, b, pad, y + S(20));
                 return;
             }
 
@@ -318,7 +317,7 @@ namespace MonitorDimmer
                 {
                     using (var f = new Font("Segoe UI", 7.5f))
                     {
-                        string t = "Hauptmonitor";
+                        string t = Texte.Get(TextId.PrimaryMonitor);
                         var sz = g.MeasureString(t, f);
                         var pill = new RectangleF(screen.X + S(6), screen.Y + S(6), sz.Width + S(8), sz.Height + S(1));
                         using (var pp = Rounded(pill, pill.Height / 2))
@@ -360,7 +359,7 @@ namespace MonitorDimmer
                 string title = "Handle " + m.Index;
                 g.DrawString(title, fTitle, bText, x + S(42), y - S(1));
                 var tw = g.MeasureString(title, fTitle).Width;
-                string sub = m.PositionName + (m.IsPrimary ? (m.PositionName.Length > 0 ? " · " : "") + "Hauptmonitor" : "");
+                string sub = m.PositionName + (m.IsPrimary ? (m.PositionName.Length > 0 ? " · " : "") + Texte.Get(TextId.PrimaryMonitor) : "");
                 if (sub.Length > 0) g.DrawString(sub, fText, bMuted, x + S(42) + tw, y + S(2.5f));
                 g.DrawString(m.DeviceName.Replace("\\\\.\\", "") + "  ·  " + m.Bounds.Width + " × " + m.Bounds.Height,
                     fSmall, bMuted, x + S(42), y + S(19));
@@ -369,8 +368,8 @@ namespace MonitorDimmer
                 using (var sf = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
                     g.DrawString(m.Description, fText, bText, descRect, sf);
 
-                DrawBar(g, "Helligkeit", m.Brightness, m.BrightnessMax, CAccent, x, y + S(72), right, fText, bText, bMuted);
-                DrawBar(g, "Kontrast", m.Contrast, m.ContrastMax, CBlue, x, y + S(110), right, fText, bText, bMuted);
+                DrawBar(g, Texte.Get(TextId.Brightness), m.Brightness, m.BrightnessMax, CAccent, x, y + S(72), right, fText, bText, bMuted);
+                DrawBar(g, Texte.Get(TextId.Contrast), m.Contrast, m.ContrastMax, CBlue, x, y + S(110), right, fText, bText, bMuted);
             }
         }
 
@@ -378,7 +377,7 @@ namespace MonitorDimmer
             Font f, Brush bText, Brush bMuted)
         {
             g.DrawString(label, f, bText, x - S(1), y);
-            string v = value < 0 ? "nicht lesbar" : value + " / " + max;
+            string v = value < 0 ? Texte.Get(TextId.NotReadable) : value + " / " + max;
             var vs = g.MeasureString(v, f);
             g.DrawString(v, f, bMuted, right - vs.Width + S(2), y);
             var track = new RectangleF(x, y + S(21), right - x, S(8));
@@ -404,14 +403,15 @@ namespace MonitorDimmer
             using (var bText = new SolidBrush(CText))
             using (var bMuted = new SolidBrush(CMuted))
             {
-                g.DrawString("Profile", fTitle, bText, x - S(1), y - S(1));
-                var tw = g.MeasureString("Profile", fTitle).Width;
-                g.DrawString("Helligkeit / Kontrast je Monitor", fText, bMuted, x + tw, y + S(2.5f));
+                string profilesTitle = Texte.Get(TextId.Profiles);
+                g.DrawString(profilesTitle, fTitle, bText, x - S(1), y - S(1));
+                var tw = g.MeasureString(profilesTitle, fTitle).Width;
+                g.DrawString(Texte.Get(TextId.BrightnessContrastPerMonitor), fText, bMuted, x + tw, y + S(2.5f));
                 y += S(34);
 
                 float firstCol = (right - x) * 0.40f;
                 float colW = (right - x - firstCol) / Math.Max(1, ordered.Count);
-                g.DrawString("PROFIL", fHead, bMuted, x, y);
+                g.DrawString(Texte.Get(TextId.Profile).ToUpperInvariant(), fHead, bMuted, x, y);
                 for (int i = 0; i < ordered.Count; i++)
                 {
                     string h = "HANDLE " + ordered[i].Index + (ordered[i].PositionName.Length > 0 ? " · " + ordered[i].PositionName.ToUpperInvariant() : "");
@@ -443,7 +443,7 @@ namespace MonitorDimmer
                     if (active)
                     {
                         var nw = Math.Min(g.MeasureString(p.Title, fText).Width, nameRect.Width);
-                        DrawPill(g, "aktiv", new PointF(x + nw + S(6), y + S(2)), CAccent, Color.White);
+                        DrawPill(g, Texte.Get(TextId.Active), new PointF(x + nw + S(6), y + S(2)), CAccent, Color.White);
                     }
 
                     for (int i = 0; i < ordered.Count; i++)
@@ -621,9 +621,9 @@ namespace MonitorDimmer
                 using (var f = new Font("Segoe UI", h * 0.055f, GraphicsUnit.Pixel))
                 using (var b = new SolidBrush(Color.FromArgb(180, 190, 210)))
                 {
-                    string line1 = _m.Description + (_m.IsPrimary ? "  ·  Hauptmonitor" : "");
-                    string line2 = "Helligkeit " + (_m.Brightness < 0 ? "?" : _m.Brightness.ToString()) +
-                                   "   ·   Kontrast " + (_m.Contrast < 0 ? "?" : _m.Contrast.ToString());
+                    string line1 = _m.Description + (_m.IsPrimary ? "  ·  " + Texte.Get(TextId.PrimaryMonitor) : "");
+                    string line2 = Texte.Get(TextId.Brightness) + " " + (_m.Brightness < 0 ? "?" : _m.Brightness.ToString()) +
+                                   "   ·   " + Texte.Get(TextId.Contrast) + " " + (_m.Contrast < 0 ? "?" : _m.Contrast.ToString());
                     g.DrawString(line1, f, b, new RectangleF(0, h * 0.73f, w, h * 0.09f), sf);
                     g.DrawString(line2, f, b, new RectangleF(0, h * 0.83f, w, h * 0.09f), sf);
                 }

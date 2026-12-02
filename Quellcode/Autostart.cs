@@ -41,9 +41,7 @@ namespace MonitorDimmer
         public static string ExeBlocker(string exePath)
         {
             if (InProjectFolder(exePath) || ActionSeal.Protected(exePath)) return null;
-            return "Monitor Dimmer liegt in einem Ordner, in den auch Programme ohne Administratorrechte schreiben dürfen (" +
-                   Path.GetDirectoryName(exePath) + "). Mit Adminrechten startet Windows nur eine EXE aus einem geschützten Ordner, " +
-                   "z. B. unter „Programme“. Bitte Monitor Dimmer dorthin verschieben und den Autostart dann einrichten.";
+            return Texte.German(TextId.ResExeUnprotected, Path.GetDirectoryName(exePath)); // deutsch (Protokoll), Anzeige über Texte.FromGerman
         }
 
         public static bool IsElevated
@@ -99,14 +97,14 @@ namespace MonitorDimmer
             if (string.Equals(Path.GetFullPath(cmd), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase)) return null;
             Log.Info("Autostart zeigt auf \"{0}\" statt \"{1}\" - wird angepasst", cmd, exePath);
             if (!IsElevated)
-                return "Der Programmordner wurde verschoben. Bitte im Menü \u201eMit Windows starten\u201c einmal aus- und wieder einschalten.";
+                return Texte.Get(TextId.AutostartMovedToggle);
             string blocker = ExeBlocker(exePath);
             if (blocker != null)
             {
                 Log.Warn("Autostart nicht angepasst: {0}", blocker);
-                return "Der Programmordner wurde verschoben. Der Autostart mit Adminrechten wurde nicht angepasst, weil der neue Ordner nicht geschützt ist.";
+                return Texte.Get(TextId.AutostartMovedUnprotected);
             }
-            return Enable(exePath) ? "Autostart wurde auf den neuen Programmordner angepasst." : "Autostart konnte nicht angepasst werden.";
+            return Texte.Get(Enable(exePath) ? TextId.AutostartAdjusted : TextId.AutostartAdjustFailed);
         }
 
         public static bool IsEnabled()

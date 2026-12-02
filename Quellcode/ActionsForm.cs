@@ -89,7 +89,7 @@ namespace MonitorDimmer
             }).ToList();
             _initial = State();
 
-            Text = "Monitor Dimmer - Aktionen";
+            Text = "Monitor Dimmer - " + Texte.Get(TextId.PageActions);
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.Manual;
             BackColor = Ui.Back;
@@ -98,7 +98,7 @@ namespace MonitorDimmer
             ClientSize = new Size(S(1180), S(760));
             MinimumSize = new Size(S(900), S(560));
 
-            var head = new HeaderPanel("Aktionen", "Was beim Wechsel in ein Profil automatisch passiert", k);
+            var head = new HeaderPanel(Texte.Get(TextId.PageActions), Texte.Get(TextId.ActionsSubtitle), k);
 
             // ---------- Bilder für die Aktionsarten ----------
             _images = new ImageList { ColorDepth = ColorDepth.Depth32Bit, ImageSize = new Size(S(22), S(22)) };
@@ -118,10 +118,10 @@ namespace MonitorDimmer
 
             // ---------- Profil-Auswahl ----------
             var top = new Panel { Dock = DockStyle.Top, Height = S(58), BackColor = Ui.Back };
-            var lbl = new Label { Text = "Profil", ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(0, S(12)) };
+            var lbl = new Label { Text = Texte.Get(TextId.Profile), ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(0, S(12)) };
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 10f), Location = new Point(S(64), S(8)), Width = S(420) };
             foreach (var p in _profiles) _profile.Items.Add(p);
-            _import = new ModernButton("Skripte übernehmen", '', false, k) { Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _import = new ModernButton(Texte.Get(TextId.ImportScripts), '', false, k) { Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _import.Click += (s, e) => ImportScripts();
             _scriptHint = new Label { ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 9f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             top.Controls.Add(lbl);
@@ -141,8 +141,8 @@ namespace MonitorDimmer
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             _applied = MakeList();
             _unapplied = MakeList();
-            var leftCard = MakeCard("Beim Aktivieren (Spiel startet)", _applied, out _appliedTitle, out _appliedCount);
-            var rightCard = MakeCard("Beim Deaktivieren (Spiel beendet)", _unapplied, out _unappliedTitle, out _unappliedCount);
+            var leftCard = MakeCard(Texte.Get(TextId.OnActivateTitle), _applied, out _appliedTitle, out _appliedCount);
+            var rightCard = MakeCard(Texte.Get(TextId.OnDeactivateTitle), _unapplied, out _unappliedTitle, out _unappliedCount);
             leftCard.Margin = new Padding(0, 0, S(8), 0);
             rightCard.Margin = new Padding(S(8), 0, 0, 0);
             grid.Controls.Add(leftCard, 0, 0);
@@ -151,35 +151,31 @@ namespace MonitorDimmer
             // ---------- Knöpfe ----------
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Ui.Back, Padding = new Padding(0, S(16), 0, 0) };
-            var add = new ModernButton("Hinzufügen", '', false, k);
+            var add = new ModernButton(Texte.Get(TextId.Add), '', false, k);
             add.Click += (s, e) => AddNew();
-            _edit = new ModernButton("Bearbeiten", '', false, k);
+            _edit = new ModernButton(Texte.Get(TextId.Edit), '', false, k);
             _edit.Click += (s, e) => EditSelected();
-            _remove = new ModernButton("Entfernen", '', false, k);
+            _remove = new ModernButton(Texte.Get(TextId.Remove), '', false, k);
             _remove.Click += (s, e) => RemoveSelected();
             _up = new ModernButton("", '', false, k);
             _up.Click += (s, e) => MoveSelected(-1);
             _down = new ModernButton("", '', false, k);
             _down.Click += (s, e) => MoveSelected(1);
-            _test = new ModernButton("Jetzt testen", '', false, k);
+            _test = new ModernButton(Texte.Get(TextId.TestNow), '', false, k);
             _test.Click += (s, e) => TestActive();
             var tip = new ModernToolTip();
-            tip.SetToolTip(_up, "Nach oben schieben");
-            tip.SetToolTip(_down, "Nach unten schieben");
-            tip.SetToolTip(_test, "Führt die markierte Liste sofort aus");
-            _copy = new ModernButton("Kopieren nach", '\uE8C8', false, k);
+            tip.SetToolTip(_up, Texte.Get(TextId.MoveUp));
+            tip.SetToolTip(_down, Texte.Get(TextId.MoveDown));
+            tip.SetToolTip(_test, Texte.Get(TextId.TestNowTip));
+            _copy = new ModernButton(Texte.Get(TextId.CopyTo), '\uE8C8', false, k);
             _copy.Click += (s, e) => ShowCopyMenu(_copy, new Point(0, _copy.Height));
-            tip.SetToolTip(_copy, "Markierte Aktion oder ganze Liste in andere Profile kopieren");
+            tip.SetToolTip(_copy, Texte.Get(TextId.CopyToTip));
             left.Controls.AddRange(new Control[] { add, _edit, _remove, _up, _down, _copy, _test });
 
             actions.Controls.Add(left);
             ButtonRow.Fit(actions, left, null); // schmal: Knöpfe nur mit Symbol („Speichern“ und „Abbrechen“ hat das Hauptfenster)
 
-            var info = new InfoBanner(confirm
-                ? "Mit Adminrechten laufen Aktionen wie „Dienst beenden“ erst, wenn sie hier bestätigt sind. Bitte die Listen prüfen und\n" +
-                  "„Speichern“ wählen. Befehle und Skripte laufen mit Adminrechten nur aus geschützten Ordnern (z. B. unter „Programme“)."
-                : "Die Aktionen laufen nacheinander im Hintergrund. Dienste und Energiesparpläne brauchen Adminrechte.\n" +
-                  "Doppelklick bearbeitet, Entf entfernt. Ins Protokoll kommt jede Aktion mit Ergebnis.", k) { Dock = DockStyle.Bottom };
+            var info = new InfoBanner(Texte.Get(confirm ? TextId.ActionsConfirmBanner : TextId.ActionsBanner), k) { Dock = DockStyle.Bottom };
 
             body.Controls.Add(grid);
             body.Controls.Add(top);
@@ -225,7 +221,7 @@ namespace MonitorDimmer
                 ShowItemToolTips = true
             };
             ModernToolTip.AttachItems(lv); // Hinweise im Programmdesign statt des Windows-Hinweises
-            lv.Columns.Add("Aktion", S(400));
+            lv.Columns.Add(Texte.Get(TextId.ActionColumn), S(400));
             lv.Resize += (s, e) => { if (lv.Columns.Count > 0) lv.Columns[0].Width = Math.Max(S(100), lv.ClientSize.Width - 2); };
             lv.Enter += (s, e) => SetActive(lv);
             lv.MouseDown += (s, e) => SetActive(lv);
@@ -282,7 +278,7 @@ namespace MonitorDimmer
             var p = Current;
             bool scripts = p != null && p.HasScripts;
             _import.Visible = _profiles.Any(x => x.HasScripts);
-            _scriptHint.Text = scripts ? "Dieses Profil startet noch .bat-Skripte" : (p != null && p.RemoveHandlers ? "Skripte werden beim Speichern entfernt" : "");
+            _scriptHint.Text = scripts ? Texte.Get(TextId.ProfileStillScripts) : (p != null && p.RemoveHandlers ? Texte.Get(TextId.ScriptsRemovedOnSave) : "");
             _scriptHint.Parent.PerformLayout();
             UpdateTitles();
             UpdateButtons();
@@ -309,9 +305,9 @@ namespace MonitorDimmer
             }
             Cursor = Cursors.Default;
             lv.EndUpdate();
-            string n = list.Count == 1 ? "1 Aktion" : list.Count + " Aktionen";
-            if (errors > 0) n += "  ·  " + errors + (errors == 1 ? " Fehler" : " Fehler");
-            if (warnings > 0) n += "  ·  " + warnings + (warnings == 1 ? " Hinweis" : " Hinweise");
+            string n = Texte.Get(list.Count == 1 ? TextId.OneAction : TextId.NActions, list.Count);
+            if (errors > 0) n += "  ·  " + Texte.Get(errors == 1 ? TextId.OneError : TextId.NErrors, errors);
+            if (warnings > 0) n += "  ·  " + Texte.Get(warnings == 1 ? TextId.OneHint : TextId.NHints, warnings);
             var countLabel = lv == _applied ? _appliedCount : _unappliedCount;
             countLabel.Text = n;
             countLabel.ForeColor = errors > 0 ? Theme.Map(Color.FromArgb(196, 43, 28)) : Ui.Muted;
@@ -399,29 +395,29 @@ namespace MonitorDimmer
             var mb = new ModernMenuBuilder(this);
             var menu = mb.CreateMenu();
             menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
-            string side = _active == _applied ? "\"Beim Aktivieren\"" : "\"Beim Deaktivieren\"";
+            bool sideApplied = _active == _applied;
 
             if (owner is ListView && _active.SelectedIndices.Count > 0)
             {
-                menu.Items.Add(mb.Item("Bearbeiten", '\uE70F', EditSelected));
-                menu.Items.Add(mb.Item("Entfernen", '\uE74D', RemoveSelected));
+                menu.Items.Add(mb.Item(Texte.Get(TextId.Edit), '\uE70F', EditSelected));
+                menu.Items.Add(mb.Item(Texte.Get(TextId.Remove), '\uE74D', RemoveSelected));
                 menu.Items.Add(new ToolStripSeparator());
             }
             if (others.Count == 0)
             {
-                menu.Items.Add(mb.Info("Keine anderen Profile vorhanden"));
+                menu.Items.Add(mb.Info(Texte.Get(TextId.NoOtherProfiles)));
             }
             else
             {
                 if (_active.SelectedIndices.Count > 0)
                 {
                     var a = list[_active.SelectedIndices[0]];
-                    menu.Items.Add(CopyItem(mb, "Markierte Aktion kopieren nach", '\uE8C8', new List<ActionDef> { a }, others));
+                    menu.Items.Add(CopyItem(mb, Texte.Get(TextId.CopySelectedTo), '\uE8C8', new List<ActionDef> { a }, others));
                 }
                 if (list.Count > 0)
-                    menu.Items.Add(CopyItem(mb, "Ganze Liste " + side + " kopieren nach", '\uE8B3', list, others));
+                    menu.Items.Add(CopyItem(mb, Texte.Get(sideApplied ? TextId.CopyListActivateTo : TextId.CopyListDeactivateTo), '\uE8B3', list, others));
                 if (menu.Items.OfType<GlyphMenuItem>().Count() == 0)
-                    menu.Items.Add(mb.Info("Liste ist leer"));
+                    menu.Items.Add(mb.Info(Texte.Get(TextId.ListEmpty)));
             }
             MenuHelper.ShowOnScreen(menu, owner, at, false);
         }
@@ -437,7 +433,7 @@ namespace MonitorDimmer
             if (targets.Count > 1)
             {
                 root.DropDownItems.Add(new ToolStripSeparator());
-                root.DropDownItems.Add(mb.Item("Alle anderen Profile", '\uE8B3', () => CopyTo(actions, targets)));
+                root.DropDownItems.Add(mb.Item(Texte.Get(TextId.AllOtherProfiles), '\uE8B3', () => CopyTo(actions, targets)));
             }
             mb.StyleDropDown(root);
             return root;
@@ -461,10 +457,10 @@ namespace MonitorDimmer
                     added++;
                 }
             }
-            string where = targets.Count == 1 ? "\"" + targets[0] + "\"" : targets.Count + " Profile";
-            MessageBox.Show(this, added + (added == 1 ? " Aktion" : " Aktionen") + " nach " + where + " kopiert" +
-                (skipped > 0 ? ", " + skipped + " schon vorhanden und übersprungen" : "") + ".\n\nWirksam nach \"Speichern\".",
-                "Kopieren", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            string where = targets.Count == 1 ? "„" + targets[0] + "“" : Texte.Get(TextId.NProfiles, targets.Count);
+            MessageBox.Show(this, Texte.Get(TextId.Copied, Texte.Get(added == 1 ? TextId.OneAction : TextId.NActions, added), where) +
+                (skipped > 0 ? Texte.Get(TextId.CopiedSkipped, skipped) : "") + ".\n\n" + Texte.Get(TextId.EffectiveAfterSave),
+                Texte.Get(TextId.Copy), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         /// <summary>Übernimmt die .bat-Skripte aller Profile als Aktionen.</summary>
@@ -474,10 +470,10 @@ namespace MonitorDimmer
             if (targets.Count == 0) return;
             string names = string.Join("\n", targets.Select(t => "  • " + t.Source.Title));
             bool overwrite = targets.Any(t => t.Applied.Count > 0 || t.Unapplied.Count > 0);
-            string msg = "Die .bat-Skripte dieser Profile werden in Aktionen übersetzt:\n\n" + names + "\n\n" +
-                         (overwrite ? "Vorhandene Aktionen dieser Profile werden dabei ersetzt.\n" : "") +
-                         "Beim Speichern werden die Skript-Einträge aus der Konfiguration entfernt (die .bat-Dateien selbst bleiben liegen).\n\nFortfahren?";
-            if (MessageBox.Show(this, msg, "Skripte übernehmen", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            string msg = Texte.Get(TextId.ImportIntro) + "\n\n" + names + "\n\n" +
+                         (overwrite ? Texte.Get(TextId.ImportOverwrite) + "\n" : "") +
+                         Texte.Get(TextId.ImportRemoveEntries);
+            if (MessageBox.Show(this, msg, Texte.Get(TextId.ImportScripts), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
             var files = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             int total = 0, commands = 0;
@@ -492,9 +488,9 @@ namespace MonitorDimmer
                 commands += t.Applied.Concat(t.Unapplied).Count(a => a.Type == "Command");
             }
             ShowProfile();
-            MessageBox.Show(this, total + " Aktionen aus " + string.Join(", ", files) + " übernommen." +
-                (commands > 0 ? "\n\n" + commands + " Zeilen ließen sich nicht zuordnen und stehen als \"Befehl ausführen\" in der Liste." : "") +
-                "\n\nBitte kurz prüfen und dann speichern.", "Skripte übernehmen", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, Texte.Get(TextId.ImportDone, total, string.Join(", ", files)) +
+                (commands > 0 ? "\n\n" + Texte.Get(TextId.ImportUnmatched, commands) : "") +
+                "\n\n" + Texte.Get(TextId.ImportCheck), Texte.Get(TextId.ImportScripts), MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         /// <summary>Führt die markierte Liste sofort aus (im Hintergrund) und zeigt das Ergebnis.</summary>
@@ -503,9 +499,8 @@ namespace MonitorDimmer
             var list = ListOf(_active).Select(a => a.Clone()).ToList();
             if (list.Count == 0) return;
             string profileName = Current != null ? Current.Source.Name : null;
-            string which = _active == _applied ? "\"Beim Aktivieren\"" : "\"Beim Deaktivieren\"";
-            if (MessageBox.Show(this, "Die Liste " + which + " jetzt ausführen?\n\nProgramme und Dienste werden dabei wirklich beendet bzw. gestartet.",
-                    "Jetzt testen", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return; // riskant: Abbrechen vorausgewählt
+            if (MessageBox.Show(this, Texte.Get(_active == _applied ? TextId.TestConfirmActivate : TextId.TestConfirmDeactivate),
+                    Texte.Get(TextId.TestNow), MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return; // riskant: Abbrechen vorausgewählt
             // mit Adminrechten: jede Aktion, die Adminrechte nutzen kann, einzeln bestätigen (der Test braucht keinen Prüfwert,
             // die übrigen Schutzprüfungen gelten trotzdem)
             if (ActionSeal.Active)
@@ -513,10 +508,10 @@ namespace MonitorDimmer
                 var privileged = list.Where(ActionSeal.IsAdminAction).ToList();
                 foreach (var a in privileged)
                 {
-                    var r = MessageBox.Show(this, "Diese Aktion läuft mit Administratorrechten:\n\n" + ActionTypes.Describe(a) +
-                            (string.IsNullOrEmpty(a.Arguments) ? "" : "\nArgumente: " + a.Arguments) +
-                            "\n\nAusführen? „Nein“ überspringt sie.",
-                            "Jetzt testen", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                    var r = MessageBox.Show(this, Texte.Get(TextId.TestAdminAction) + "\n\n" + ActionTypes.Describe(a) +
+                            (string.IsNullOrEmpty(a.Arguments) ? "" : "\n" + Texte.Get(TextId.ArgumentsLine, a.Arguments)) +
+                            "\n\n" + Texte.Get(TextId.TestAdminRun),
+                            Texte.Get(TextId.TestNow), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                     if (r == DialogResult.Cancel) return;
                     if (r != DialogResult.Yes) list.Remove(a);
                 }
@@ -525,7 +520,7 @@ namespace MonitorDimmer
             // ab der Bestätigung eines Updates keine neue Hintergrundarbeit (siehe Work)
             if (!Work.TryEnter())
             {
-                MessageBox.Show(this, "Gerade wird ein Update vorbereitet. Bitte danach noch einmal testen.", "Jetzt testen",
+                MessageBox.Show(this, Texte.Get(TextId.TestUpdatePending), Texte.Get(TextId.TestNow),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -540,7 +535,7 @@ namespace MonitorDimmer
                     {
                         string r = ActionExecutor.Execute(a, profileName, true); // von Hand ausgelöst
                         Log.Info("Test-Aktion: {0} -> {1}", ActionTypes.DescribeForLog(a), r);
-                        lines.Add(ActionTypes.Describe(a) + "\n      → " + r);
+                        lines.Add(ActionTypes.Describe(a) + "\n      → " + Texte.FromGerman(r)); // Ergebnis kommt deutsch (Protokoll)
                     }
                 }
                 finally { Work.Leave(); }
@@ -550,7 +545,7 @@ namespace MonitorDimmer
                     {
                         Cursor = Cursors.Default;
                         UpdateButtons();
-                        MessageBox.Show(this, string.Join("\n", lines), "Ergebnis", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(this, string.Join("\n", lines), Texte.Get(TextId.Result), MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }));
                 }
                 catch (Exception) { }
@@ -572,7 +567,7 @@ namespace MonitorDimmer
         public ActionEditDialog(ActionDef def, Icon icon, bool isNew)
         {
             _def = def;
-            Text = isNew ? "Aktion hinzufügen" : "Aktion bearbeiten";
+            Text = Texte.Get(isNew ? TextId.AddAction : TextId.EditAction);
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -585,7 +580,7 @@ namespace MonitorDimmer
             ClientSize = new Size(S(620), S(330));
 
             int x = S(20), lw = S(130), w = S(580), y = S(20);
-            Controls.Add(new Label { Text = "Art", AutoSize = true, ForeColor = Ui.Text, Location = new Point(x, y + S(7)) }); // mittig zur Auswahlliste (32 hoch)
+            Controls.Add(new Label { Text = Texte.Get(TextId.ActionType), AutoSize = true, ForeColor = Ui.Text, Location = new Point(x, y + S(7)) }); // mittig zur Auswahlliste (32 hoch)
             _type = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x + lw, y), Width = w - lw };
             foreach (var t in ActionTypes.All) _type.Items.Add(t);
             Controls.Add(_type);
@@ -596,13 +591,13 @@ namespace MonitorDimmer
             _browse = new ModernButton("", '', false, k);
             _browse.Location = new Point(x + w - _browse.Width, y - S(6));
             _browse.Click += (s, e) => Browse();
-            new ModernToolTip().SetToolTip(_browse, "Datei auswählen");
+            new ModernToolTip().SetToolTip(_browse, Texte.Get(TextId.ChooseFile));
             Controls.Add(_browse);
             _value = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Location = new Point(x + lw, y), Width = w - lw, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems, MaxDropDownItems = 20 };
             Controls.Add(_value);
             y += S(42);
 
-            _argsLabel = new Label { Text = "Parameter", AutoSize = true, ForeColor = Ui.Text, Location = new Point(x, y + S(4)) };
+            _argsLabel = new Label { Text = Texte.Get(TextId.Parameters), AutoSize = true, ForeColor = Ui.Text, Location = new Point(x, y + S(4)) };
             _args = new TextBox { Location = new Point(x + lw, y), Width = w - lw, Text = def.Arguments ?? "" };
             Controls.Add(_argsLabel);
             Controls.Add(_args);
@@ -614,8 +609,8 @@ namespace MonitorDimmer
             _error = new Label { AutoSize = false, Location = new Point(x + lw, y), Size = new Size(w - lw, S(24)), ForeColor = Theme.Map(Color.FromArgb(196, 43, 28)) };
             Controls.Add(_error);
 
-            var cancel = new ModernButton("Abbrechen", '\0', false, k) { DialogResult = DialogResult.Cancel };
-            var ok = new ModernButton("Übernehmen", '', true, k); // Unterdialog speichert nichts selbst
+            var cancel = new ModernButton(Texte.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel };
+            var ok = new ModernButton(Texte.Get(TextId.Apply), '', true, k); // Unterdialog speichert nichts selbst
             int by = ClientSize.Height - S(18) - cancel.Height;
             ok.Location = new Point(x + w - ok.Width, by);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, by);
@@ -712,7 +707,7 @@ namespace MonitorDimmer
 
         private void Browse()
         {
-            using (var d = new OpenFileDialog { Filter = "Programme (*.exe)|*.exe|Alle Dateien (*.*)|*.*", Title = "Programm auswählen" })
+            using (var d = new OpenFileDialog { Filter = Texte.Get(TextId.ExeFilter), Title = Texte.Get(TextId.ChooseProgram) })
             {
                 string cur = Environment.ExpandEnvironmentVariables(GetValue().Trim('"'));
                 try { if (cur.Length > 0 && Directory.Exists(Path.GetDirectoryName(cur))) d.InitialDirectory = Path.GetDirectoryName(cur); } catch { }
@@ -725,11 +720,11 @@ namespace MonitorDimmer
         {
             var t = Type;
             string v = t.NoValue ? "" : GetValue();
-            if (v.Length == 0 && !t.NoValue) { _error.Text = "Bitte " + t.ValueLabel + " angeben."; _value.Focus(); return; }
-            if (t.Id == "PowerPlan") { Guid g; if (!Guid.TryParse(v, out g)) { _error.Text = "Bitte einen Energiesparplan aus der Liste wählen."; return; } }
-            if (t.Id == "Wait") { int s; if (!int.TryParse(v, out s) || s < 0 || s > 60) { _error.Text = "Bitte 0 bis 60 Sekunden angeben."; return; } }
+            if (v.Length == 0 && !t.NoValue) { _error.Text = Texte.Get(TextId.EnterValue, t.ValueLabel); _value.Focus(); return; }
+            if (t.Id == "PowerPlan") { Guid g; if (!Guid.TryParse(v, out g)) { _error.Text = Texte.Get(TextId.ChoosePowerPlan); return; } }
+            if (t.Id == "Wait") { int s; if (!int.TryParse(v, out s) || s < 0 || s > 60) { _error.Text = Texte.Get(TextId.WaitRange); return; } }
             if (t.Id == "StartProgram" && !File.Exists(Environment.ExpandEnvironmentVariables(v.Trim('"'))))
-                _error.Text = "Hinweis: Datei existiert (noch) nicht.";
+                _error.Text = Texte.Get(TextId.FileMissingHint);
             _def.Type = t.Id;
             _def.Value = v;
             _def.Arguments = t.HasArguments ? _args.Text.Trim() : "";

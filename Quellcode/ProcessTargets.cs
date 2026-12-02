@@ -216,7 +216,7 @@ namespace MonitorDimmer
         public static string Terminate(TargetProcess t)
         {
             if (t.HasExited) return null;
-            if (!t.CanTerminate) return "keine Berechtigung";
+            if (!t.CanTerminate) return Texte.German(TextId.ResNoPermission); // deutsch (Protokoll)
             if (!TerminateProcess(t.Handle, 1))
             {
                 int err = Marshal.GetLastWin32Error();

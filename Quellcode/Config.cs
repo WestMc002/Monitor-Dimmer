@@ -109,7 +109,7 @@ namespace MonitorDimmer
 
         public bool IsAutomatic { get { return AutoApply && ForegroundTracker && !IsUndimmed; } }
 
-        public string Title { get { return string.IsNullOrEmpty(DisplayName) ? Name : DisplayName; } }
+        public string Title { get { return !string.IsNullOrEmpty(DisplayName) ? DisplayName : IsUndimmed && Name == "Undimmed" ? Texte.Get(TextId.StatusUndimmed) : Name; } }
 
         public ProcessPattern FindMatch(string fullPath, string fileName, bool fileNameOnly)
         {
@@ -180,6 +180,8 @@ namespace MonitorDimmer
         public bool UseWindowsAccentColor = true;
         /// <summary>Helligkeit beim Profilwechsel in mehreren Schritten überblenden statt springen.</summary>
         public bool SmoothTransition = true;
+        /// <summary>Sprache der Oberfläche: "" = automatisch (Windows-Anzeigesprache), "DE" oder "EN".</summary>
+        public string Language = "";
         public ScheduleDef Schedule = new ScheduleDef();
         public List<DimmingProfile> Profiles = new List<DimmingProfile>();
         public List<HotkeyDef> Hotkeys = new List<HotkeyDef>();
@@ -229,6 +231,7 @@ namespace MonitorDimmer
             cfg.UndimScriptsOnGameExit = ParseBool(Text(Child(root, "UndimScriptsOnGameExit")), true);
             cfg.UseWindowsAccentColor = ParseBool(Text(Child(root, "UseWindowsAccentColor")), true);
             cfg.SmoothTransition = ParseBool(Text(Child(root, "SmoothTransition")), true);
+            cfg.Language = (Text(Child(root, "Language")) ?? "").Trim();
 
             var sched = Child(root, "Schedule");
             if (sched != null)
@@ -304,7 +307,7 @@ namespace MonitorDimmer
 
             if (!cfg.Profiles.Any(p => p.IsUndimmed))
             {
-                var u = new DimmingProfile { Name = "Undimmed", DisplayName = "Ungedimmt", IsUndimmed = true };
+                var u = new DimmingProfile { Name = "Undimmed", IsUndimmed = true }; // Anzeige „Ungedimmt“ in der eingestellten Sprache (Title)
                 cfg.Profiles.Insert(0, u);
                 Log.Warn("Kein Profil mit IsDefiningUndimmedState gefunden - leeres Ungedimmt-Profil angelegt");
             }

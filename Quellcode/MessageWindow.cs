@@ -31,7 +31,7 @@ namespace MonitorDimmer
         /// <summary>Registriert z. B. "Ctrl+Alt+F10". Liefert eine Fehlermeldung oder null.</summary>
         public string RegisterHotkey(string keys, Action action)
         {
-            if (string.IsNullOrWhiteSpace(keys)) return "keine Tasten angegeben";
+            if (string.IsNullOrWhiteSpace(keys)) return Texte.Get(TextId.HotkeyNoKeys);
             uint mods = 0;
             Keys key = Keys.None;
             foreach (string raw in keys.Split('+'))
@@ -45,14 +45,14 @@ namespace MonitorDimmer
                 {
                     Keys k;
                     if (t.Length == 1 && char.IsDigit(t[0])) t = "D" + t;
-                    if (!Enum.TryParse(t, true, out k)) return "unbekannte Taste \"" + raw.Trim() + "\"";
+                    if (!Enum.TryParse(t, true, out k)) return Texte.Get(TextId.HotkeyUnknownKey, raw.Trim());
                     key = k;
                 }
             }
-            if (key == Keys.None) return "keine Haupttaste angegeben";
+            if (key == Keys.None) return Texte.Get(TextId.HotkeyNoMainKey);
             int id = _nextId++;
             if (!NativeMethods.RegisterHotKey(Handle, id, mods | NativeMethods.MOD_NOREPEAT, (uint)key))
-                return "Tastenkombination ist bereits von einem anderen Programm belegt";
+                return Texte.Get(TextId.HotkeyTaken);
             _hotkeys[id] = action;
             return null;
         }

@@ -108,7 +108,7 @@ namespace MonitorDimmer
             catch { return true; }
         }
 
-        public const string NotConfirmed = "mit Adminrechten nicht bestätigt (Aktionen öffnen, prüfen und speichern)";
+        public static string NotConfirmed { get { return Texte.German(TextId.ResNotConfirmed); } } // deutsch (Protokoll), Anzeige über Texte.FromGerman
 
         /// <summary>
         /// Vor einer Aktion aus dem Profilwechsel: null = darf laufen, sonst der Grund für „übersprungen“.
@@ -263,8 +263,8 @@ namespace MonitorDimmer
             string name = ValueName(configPath), hash;
             // Läuft beim Berechnen eine Musterprüfung ins Zeitlimit, ist der Stand nicht eindeutig prüfbar: keine Freigabe
             try { hash = Hash(config, resources); }
-            catch (RegexMatchTimeoutException) { return "Der Prüfwert wurde nicht gespeichert: Ein Befehl oder Skript ist nicht eindeutig prüfbar (die Prüfung hat das Zeitlimit überschritten). Bitte den Befehl vereinfachen."; }
-            catch (Exception ex) { return "Der Prüfwert konnte nicht berechnet werden: " + ex.Message; }
+            catch (RegexMatchTimeoutException) { return Texte.German(TextId.ResSealTimeout); }
+            catch (Exception ex) { return Texte.German(TextId.ResSealHashFailed, ex.Message); }
             if (elevated)
             {
                 try
@@ -274,7 +274,7 @@ namespace MonitorDimmer
                         k.SetValue(name, hash);
                     return null;
                 }
-                catch (Exception ex) { return "Der Prüfwert konnte nicht gespeichert werden: " + ex.Message; }
+                catch (Exception ex) { return Texte.German(TextId.ResSealSaveFailed, ex.Message); }
             }
             string ps = "$ErrorActionPreference = 'Stop'\r\ntry {\r\n" +
                         "$r = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine','Registry64')\r\n" +
@@ -283,7 +283,7 @@ namespace MonitorDimmer
                         "$k.Close(); $r.Close()\r\nexit 0\r\n} catch { exit 1 }";
             int rc = RunElevated(ps);
             if (rc == 0) return null;
-            return rc == -1 ? "Die Bestätigung von Windows (Administratorrechte) fehlt." : "Der Prüfwert konnte nicht gespeichert werden (Fehler " + rc + ").";
+            return rc == -1 ? Texte.German(TextId.ResSealNoUac) : Texte.German(TextId.ResSealSaveCode, rc);
         }
 
         /// <summary>Text als PowerShell-Zeichenkette in einfachen Anführungszeichen (auch typografische verdoppeln).</summary>
@@ -434,7 +434,8 @@ namespace MonitorDimmer
         /// <summary>Zeitlimit für die Musterprüfungen: lieber „nicht eindeutig prüfbar“ als eine hängende Prüfung.</summary>
         private static readonly TimeSpan RxTimeout = TimeSpan.FromMilliseconds(250);
 
-        private const string RxTimeoutReason = "Aufruf nicht eindeutig prüfbar (die Prüfung hat das Zeitlimit überschritten) – läuft deshalb nicht mit Adminrechten";
+        // Gründe der Prüfung werden deutsch erzeugt (Protokoll) und für die Anzeige über Texte.FromGerman übersetzt
+        private static string RxTimeoutReason { get { return Texte.German(TextId.ResSealRxTimeout); } }
 
         private static string ProfileShell(string cmd)
         {
@@ -454,7 +455,7 @@ namespace MonitorDimmer
             {
                 bool backtick = m.Groups[2].Value == "`";
                 if (!backtick || m.Groups[1].Value.Contains("usebackq"))
-                    return "„for /f … in (" + (backtick ? "`…`" : "'…'") + ")“ startet den Befehl in einer weiteren Eingabeaufforderung ohne /d (mit AutoRun) und läuft deshalb nicht mit Adminrechten. Bitte die Ausgabe vorher in eine Datei schreiben und diese mit „for /f … in (datei)“ lesen";
+                    return Texte.German(TextId.ResSealForF, backtick ? "`…`" : "'…'");
             }
             return null;
         }
@@ -464,7 +465,7 @@ namespace MonitorDimmer
             if (string.IsNullOrEmpty(cmd)) return null;
             string forF = ForFCommand(Environment.ExpandEnvironmentVariables(cmd).ToLowerInvariant().Replace("^", ""));
             if (forF != null) return forF;
-            const string Reason = "PowerShell läuft mit Adminrechten nur mit -NoProfile bei jedem Aufruf (sonst lädt es Profilskripte, die jedes Programm ändern kann)";
+            string Reason = Texte.German(TextId.ResSealPsNoProfile);
             var words = Words(Environment.ExpandEnvironmentVariables(cmd));
             bool commandNext = true, inShell = false, noProfile = false, scriptStarted = false, skipValue = false, afterStart = false;
             int shells = 0, cmds = 0; // geprüfte PowerShell- bzw. cmd-Aufrufe
@@ -472,10 +473,10 @@ namespace MonitorDimmer
             // FORFILES: der Befehl hinter /C wird wie eine eigene Zeile geprüft; ohne /C startet FORFILES selbst „cmd /c“
             // (ohne /d). 0xHH-Escapes im Befehl lassen sich nicht sicher lesen und gelten als nicht prüfbar.
             bool forFiles = false, forFilesC = false, forFilesValue = false;
-            const string ForFilesReason = "FORFILES ohne /C startet intern „cmd /c“ ohne /d (mit AutoRun) und läuft deshalb nicht mit Adminrechten. Bitte /C \"cmd /d /c …\" angeben";
+            string ForFilesReason = Texte.German(TextId.ResSealForFiles);
             int ifCond = 0;        // if-Bedingung: 1 = Anfang, 2 = linker Wert gelesen, 3 = noch ein Wert, dann Befehl
             bool forLoop = false;  // for … do: nach „do“ folgt ein Befehl
-            const string CmdReason = "Eine weitere Eingabeaufforderung (cmd) läuft mit Adminrechten nur mit /d vor /c (sonst führt sie den AutoRun-Eintrag aus, den jedes Programm ändern kann)";
+            string CmdReason = Texte.German(TextId.ResSealCmdD);
             Func<bool> fail = () => inShell && !noProfile;
             foreach (string raw in words)
             {
@@ -548,9 +549,9 @@ namespace MonitorDimmer
                         forFilesValue = false;
                         string inner = raw.Trim().Trim('"');
                         if (Regex.IsMatch(inner, @"0x[0-9a-f]{2}", RegexOptions.IgnoreCase, RxTimeout))
-                            return "FORFILES /C enthält Zeichen als 0xHH-Code – der Befehl ist nicht eindeutig prüfbar und läuft deshalb nicht mit Adminrechten";
+                            return Texte.German(TextId.ResSealForFilesHex);
                         string r = ProfileShellCore(inner);
-                        if (r != null) return "FORFILES /C: " + r;
+                        if (r != null) return Texte.German(TextId.ResSealForFilesC, r);
                         // die Shell-Aufrufe im /C-Befehl sind damit geprüft
                         string il = Environment.ExpandEnvironmentVariables(inner).ToLowerInvariant().Replace("^", "");
                         cmds += CommandPositions(il, @"cmd");
@@ -618,10 +619,10 @@ namespace MonitorDimmer
                 if (restOk)
                 {
                     string inner = CommandPositions(inside, @"(?:powershell|pwsh)") > 0 ? "PowerShell" : "cmd";
-                    return "Verschachtelter Aufruf von " + inner + " in „for /f … in ('…')“ ist nicht eindeutig prüfbar und läuft deshalb nicht mit Adminrechten (auch mit " + (inner == "cmd" ? "/d" : "-NoProfile") + "). Bitte das Ergebnis über eine eigene Zeile bzw. eine Datei weitergeben";
+                    return Texte.German(TextId.ResSealNestedForF, inner, inner == "cmd" ? "/d" : "-NoProfile");
                 }
             }
-            return "Aufruf von " + which + " an einer Stelle, die die Prüfung nicht eindeutig zuordnen kann (z. B. verschachtelt in Anführungszeichen) – nicht eindeutig prüfbar und deshalb nicht mit Adminrechten (auch mit " + (which == "cmd" ? "/d" : "-NoProfile") + ")";
+            return Texte.German(TextId.ResSealUnclearCall, which, which == "cmd" ? "/d" : "-NoProfile");
         }
 
         /// <summary>Wie oft steht die Shell (Name, auch mit Pfad und .exe) an einer Stelle, an der ein Befehl beginnt?</summary>
@@ -658,15 +659,15 @@ namespace MonitorDimmer
                 try
                 {
                     bool missing;
-                    if (!SafeToTouch(f, out missing)) return "Skript " + name + " liegt im Netzwerk oder hinter einer Verknüpfung und wird nicht geprüft";
+                    if (!SafeToTouch(f, out missing)) return Texte.German(TextId.ResSealScriptNetwork, name);
                     if (missing || !File.Exists(f)) continue;
                     // einmal öffnen und beim Lesen begrenzen (nicht erst die Größe prüfen und dann neu öffnen)
                     string text = ReadLimited(f, ScriptLimit);
-                    if (text == null) return "Skript " + name + " ist zu groß für die Prüfung (höchstens 1 MB)";
+                    if (text == null) return Texte.German(TextId.ResSealScriptTooLarge, name);
                     if (ext == ".ps1")
                     {
                         string r = Ps1Script(text);
-                        if (r != null) return "Skript " + name + ", " + r;
+                        if (r != null) return Texte.German(TextId.ResSealScriptReason, name, r);
                         continue;
                     }
                     int n = 0, first = 0;
@@ -683,16 +684,16 @@ namespace MonitorDimmer
                         logical.Append(line);
                         string r = BatLine(logical.ToString());
                         logical.Clear();
-                        if (r != null) return "Skript " + name + ", Zeile " + first + ": " + r;
+                        if (r != null) return Texte.German(TextId.ResSealScriptLine, name, first, r);
                     }
                     if (logical.Length > 0)
                     {
                         string r = BatLine(logical.ToString());
-                        if (r != null) return "Skript " + name + ", Zeile " + first + ": " + r;
+                        if (r != null) return Texte.German(TextId.ResSealScriptLine, name, first, r);
                     }
                 }
-                catch (RegexMatchTimeoutException) { return "Skript " + name + ": " + RxTimeoutReason; }
-                catch (Exception ex) { return "Skript " + name + " nicht prüfbar (" + ex.Message + ")"; }
+                catch (RegexMatchTimeoutException) { return Texte.German(TextId.ResSealScriptColon, name, RxTimeoutReason); }
+                catch (Exception ex) { return Texte.German(TextId.ResSealScriptUncheckable, name, ex.Message); }
             }
             return null;
         }
@@ -709,7 +710,7 @@ namespace MonitorDimmer
             if (r != null) return r;
             // Eine Variable mit Shell-Namen kann später als Befehl laufen (%x% -Command …) – das sieht die Prüfung nicht
             if (Regex.IsMatch(first, @"^set(\s|/)", RegexOptions.None, RxTimeout) && (ShellName.IsMatch(first) || first.Contains("comspec")))
-                return "nennt eine Shell in einer Variablen – ein späterer Aufruf darüber ist nicht eindeutig prüfbar (Aufruf bitte direkt mit -NoProfile bzw. cmd /d schreiben)";
+                return Texte.German(TextId.ResSealShellVar);
             return null;
         }
 
@@ -782,7 +783,7 @@ namespace MonitorDimmer
         {
             System.Reflection.Assembly sma;
             try { sma = System.Reflection.Assembly.Load("System.Management.Automation, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35"); }
-            catch (Exception ex) { return "nicht prüfbar: PowerShell-Parser nicht verfügbar (" + ex.Message + ")"; }
+            catch (Exception ex) { return Texte.German(TextId.ResSealNoParser, ex.Message); }
             Type parser = sma.GetType("System.Management.Automation.Language.Parser", true);
             Type astType = sma.GetType("System.Management.Automation.Language.Ast", true);
             var parse = parser.GetMethods().First(m => m.Name == "ParseInput" && m.GetParameters().Length == 3);
@@ -790,7 +791,7 @@ namespace MonitorDimmer
             object root = parse.Invoke(null, args);
             var errors = args[2] as Array;
             if (errors != null && errors.Length > 0)
-                return "Zeile " + AstLine(errors.GetValue(0)) + ": Skript ist fehlerhaft und deshalb nicht eindeutig prüfbar (" + (Prop(errors.GetValue(0), "Message") ?? "") + ")";
+                return Texte.German(TextId.ResSealLine, AstLine(errors.GetValue(0)), Texte.German(TextId.ResSealParseError, Prop(errors.GetValue(0), "Message") ?? ""));
 
             Type funcType = typeof(Func<,>).MakeGenericType(astType, typeof(bool));
             Delegate predicate = Delegate.CreateDelegate(funcType, typeof(ActionSeal).GetMethod("AnyAst", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
@@ -811,14 +812,14 @@ namespace MonitorDimmer
                     accounted.Add(elements[0]);
                     var list = ElementArgs(elements.Skip(1));
                     string r = shell == "cmd" ? CmdArgs(list) : PsArgs(list);
-                    if (r != null) return "Zeile " + line + ": " + (shell == "cmd" ? "cmd" : "PowerShell") + "-Aufruf nicht in Ordnung – " + r;
+                    if (r != null) return Texte.German(TextId.ResSealLine, line, Texte.German(TextId.ResSealBadCall, shell == "cmd" ? "cmd" : "PowerShell", r));
                     continue;
                 }
                 string lower = (cmdName ?? "").ToLowerInvariant();
                 if (lower == "start-process" || lower == "saps" || lower == "start")
                 {
                     string r = StartProcess(elements, accounted);
-                    if (r != null) return "Zeile " + line + ": Start-Process – " + r;
+                    if (r != null) return Texte.German(TextId.ResSealLine, line, Texte.German(TextId.ResSealStartProcess, r));
                 }
             }
 
@@ -833,7 +834,7 @@ namespace MonitorDimmer
                 bool mentions = ShellName.IsMatch(value) || value.Contains("comspec") || (k == "VariableExpressionAst" && value.Contains("pshome"));
                 if (!mentions || InsideAccounted(a, accounted)) continue;
                 if (Harmless(a)) continue;
-                return "Zeile " + AstLine(a) + ": nennt eine Shell („" + Shorten(AstText(a)) + "“), ohne dass ein prüfbarer Aufruf erkennbar ist (z. B. Variable, Invoke-Expression, [Diagnostics.Process] oder Inhalt eines Shell-Befehls) – nicht eindeutig prüfbar. Aufruf bitte direkt bzw. mit Start-Process und festen Argumenten schreiben.";
+                return Texte.German(TextId.ResSealLine, AstLine(a), Texte.German(TextId.ResSealShellMention, Shorten(AstText(a))));
             }
             return null;
         }
@@ -910,16 +911,16 @@ namespace MonitorDimmer
             for (int i = 0; i < args.Count; i++)
             {
                 // berechneter Wert: erst nach -NoProfile unbedenklich (dann ist er Skriptargument oder dessen Teil)
-                if (args[i] == null) return noProfile ? null : "Startoptionen werden zur Laufzeit berechnet – -NoProfile muss davor fest im Skript stehen";
+                if (args[i] == null) return noProfile ? null : Texte.German(TextId.ResSealPsComputed);
                 string l = args[i].ToLowerInvariant();
                 if (l.StartsWith("/")) l = "-" + l.Substring(1);
                 if (ValueSwitches.Contains(l)) { i++; continue; }
                 if (l.Length >= 4 && l.StartsWith("-") && "noprofile".StartsWith(l.Substring(1))) { noProfile = true; continue; }
                 bool scriptStart = !l.StartsWith("-") || l == "-c" || l == "-e" || l == "-ec" || l == "-f" ||
                     (l.Length >= 3 && ("-command".StartsWith(l) || "-file".StartsWith(l) || "-encodedcommand".StartsWith(l)));
-                if (scriptStart) return noProfile ? null : "-NoProfile fehlt vor dem Skriptargument (\"" + Shorten(args[i]) + "\")";
+                if (scriptStart) return noProfile ? null : Texte.German(TextId.ResSealPsMissingBefore, Shorten(args[i]));
             }
-            return noProfile ? null : "-NoProfile fehlt (interaktive PowerShell)";
+            return noProfile ? null : Texte.German(TextId.ResSealPsMissingInteractive);
         }
 
         /// <summary>cmd: /d muss vor /c, /k bzw. /r stehen.</summary>
@@ -928,13 +929,13 @@ namespace MonitorDimmer
             bool d = false;
             foreach (string a in args)
             {
-                if (a == null) return d ? null : "Optionen werden zur Laufzeit berechnet – /d muss davor fest im Skript stehen";
+                if (a == null) return d ? null : Texte.German(TextId.ResSealCmdComputed);
                 string l = a.ToLowerInvariant();
                 if (l == "/d") { d = true; continue; }
-                if (l == "/c" || l == "/k" || l == "/r") return d ? null : "/d fehlt vor " + a;
+                if (l == "/c" || l == "/k" || l == "/r") return d ? null : Texte.German(TextId.ResSealCmdMissingBefore, a);
                 if (!l.StartsWith("/")) break;
             }
-            return d ? null : "/d fehlt";
+            return d ? null : Texte.German(TextId.ResSealCmdMissing);
         }
 
         /// <summary>
@@ -1050,7 +1051,7 @@ namespace MonitorDimmer
         private sealed class ScriptTooLargeException : Exception
         {
             public ScriptTooLargeException(string name, string limit)
-                : base("Die Datei „" + name + "“ ist zu groß für die Prüfung (höchstens " + limit + ") und damit nicht prüfbar.") { }
+                : base(Texte.German(TextId.ResSealFileTooLarge, name, limit)) { }
         }
 
         /// <summary>Höchstgröße anderer Dateien (z. B. Programme) für den Prüfwert (256 MiB).</summary>
@@ -1151,15 +1152,9 @@ namespace MonitorDimmer
         {
             bool missing;
             if (!SafeToTouch(file, out missing))
-                return "„" + file + "“ liegt im Netzwerk oder hinter einer Verknüpfung (z. B. OneDrive). Mit Administratorrechten " +
-                       "startet Monitor Dimmer nur Skripte und Programme aus geschützten lokalen Ordnern (z. B. unter „Programme“) " +
-                       "und liest Dateien im Netzwerk oder hinter Verknüpfungen nicht von selbst.";
+                return Texte.German(TextId.ResSealFileNetwork, file);
             string dir = Path.GetDirectoryName(file) ?? file;
-            return "„" + file + "“ liegt in einem Ordner, in den auch Programme ohne Administratorrechte schreiben dürfen. " +
-                   "Mit Administratorrechten startet Monitor Dimmer nur Skripte und Programme aus geschützten Ordnern " +
-                   "(z. B. unter „Programme“). Ordner schützen (Eingabeaufforderung als Administrator): " +
-                   "icacls \"" + dir + "\" /setowner *S-1-5-32-544 /T  und  icacls \"" + dir +
-                   "\" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-11:(OI)(CI)RX";
+            return Texte.German(TextId.ResSealFileUnprotected, file, dir);
         }
 
         /// <summary>

@@ -96,7 +96,7 @@ namespace MonitorDimmer
             FormClosed += (s, e) => { if (_instance == this) _instance = null; };
             _save = save;
             _ignore = ignore;
-            Text = "Monitor Dimmer - Spieleliste";
+            Text = "Monitor Dimmer - " + Texte.Get(TextId.PageGames);
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.Manual;
             BackColor = CBack;
@@ -106,8 +106,8 @@ namespace MonitorDimmer
             MinimumSize = new Size(S(700), S(420));
 
             // ---------- Kopf ----------
-            var head = new HeaderPanel("Spieleliste", "Programme, bei denen ein Profil automatisch aktiv wird", k);
-            _searchButton = new ModernButton("Neue / fehlende suchen...", '\uE721', false, k);
+            var head = new HeaderPanel(Texte.Get(TextId.PageGames), Texte.Get(TextId.GamesSubtitle), k);
+            _searchButton = new ModernButton(Texte.Get(TextId.SearchNewMissing), '\uE721', false, k);
             _searchButton.Click += (s, e) => SearchMissing();
             head.SetRight(_searchButton);
 
@@ -115,16 +115,16 @@ namespace MonitorDimmer
             var body = new Panel { Dock = DockStyle.Fill, BackColor = CBack, Padding = new Padding(S(28), 0, S(28), 0) };
             var card = new CardPanel(k) { Dock = DockStyle.Fill };
             var cardHead = new Panel { Dock = DockStyle.Top, Height = S(52), BackColor = Ui.Card };
-            var title = new Label { Text = "Spiele", Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(10)), BackColor = Color.Transparent };
+            var title = new Label { Text = Texte.Get(TextId.Games), Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(10)), BackColor = Color.Transparent };
             _summary = new Label { ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(12)), BackColor = Color.Transparent };
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = S(360), Font = new Font("Segoe UI", 9.5f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _profile.SelectedIndexChanged += (s, e) => FillList();
-            var lbl = new Label { Text = "Profil", ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right, BackColor = Color.Transparent };
+            var lbl = new Label { Text = Texte.Get(TextId.Profile), ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Anchor = AnchorStyles.Top | AnchorStyles.Right, BackColor = Color.Transparent };
             // Suchfeld: zeigt nur Einträge, deren Spielname oder Pfad den Text enthält
             // (gleicher Rahmen und gleiche Höhe wie das Auswahlfeld „Profil“ daneben, mit Lupe)
-            _filter = new ModernTextBox(k) { Width = S(220), Anchor = AnchorStyles.Top | AnchorStyles.Right, SearchIcon = true, CueText = "Suchen" };
+            _filter = new ModernTextBox(k) { Width = S(220), Anchor = AnchorStyles.Top | AnchorStyles.Right, SearchIcon = true, CueText = Texte.Get(TextId.Search) };
             _filter.TextChanged += (s, e) => FillList();
-            _filter.SetTip(new ModernToolTip(), "Nur Einträge zeigen, deren Spielname oder Pfad den Text enthält");
+            _filter.SetTip(new ModernToolTip(), Texte.Get(TextId.GameFilterTip));
             cardHead.Controls.AddRange(new Control[] { _filter, title, _summary, lbl, _profile }); // Suchfeld liegt bei wenig Platz über der Zählung
             cardHead.Layout += (s, e) =>
             {
@@ -150,10 +150,10 @@ namespace MonitorDimmer
                 Font = new Font("Segoe UI", 9.5f)
             };
             ModernToolTip.AttachItems(_list); // voller Pfad beim Überfahren, im Programmdesign
-            _list.Columns.Add("Spiel", S(230));
-            _list.Columns.Add("Programm", S(200));
-            _list.Columns.Add("Status", S(110));
-            _list.Columns.Add("Pfad", S(600));
+            _list.Columns.Add(Texte.Get(TextId.GameColumn), S(230));
+            _list.Columns.Add(Texte.Get(TextId.ProgramRow), S(200));
+            _list.Columns.Add(Texte.Get(TextId.StatusColumn), S(110));
+            _list.Columns.Add(Texte.Get(TextId.PathColumn), S(600));
             _list.DoubleClick += (s, e) => OpenFolder();
             _list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
             _list.SelectedIndexChanged += (s, e) => UpdateButtons();
@@ -163,23 +163,22 @@ namespace MonitorDimmer
             // ---------- Knöpfe ----------
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = CBack };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, S(16), 0, 0) };
-            var add = new ModernButton("Spiel hinzufügen", '\uE710', true, k);
+            var add = new ModernButton(Texte.Get(TextId.AddGame), '\uE710', true, k);
             add.Click += (s, e) => AddGame();
-            var remove = new ModernButton("Entfernen", '\uE74D', false, k) { Tag = "sel" };
+            var remove = new ModernButton(Texte.Get(TextId.Remove), '\uE74D', false, k) { Tag = "sel" };
             remove.Click += (s, e) => RemoveSelected();
-            _moveButton = new ModernButton("In Profil verschieben  \u25BE", '\uE8DE', false, k) { Tag = "sel" };
+            _moveButton = new ModernButton(Texte.Get(TextId.MoveToProfile) + "  \u25BE", '\uE8DE', false, k) { Tag = "sel" };
             _moveButton.Click += (s, e) => ShowMoveMenu();
-            var removeMissing = new ModernButton("Alle fehlenden entfernen", '\uE894', false, k);
+            var removeMissing = new ModernButton(Texte.Get(TextId.RemoveAllMissing), '\uE894', false, k);
             removeMissing.Click += (s, e) => RemoveMissing();
-            var open = new ModernButton("Ordner öffnen", '\uE838', false, k) { Tag = "sel" };
+            var open = new ModernButton(Texte.Get(TextId.OpenFolder), '\uE838', false, k) { Tag = "sel" };
             open.Click += (s, e) => OpenFolder();
             buttons.Controls.AddRange(new Control[] { add, remove, _moveButton, removeMissing, open });
             actions.Controls.Add(buttons);
             ButtonRow.Fit(actions, buttons, null); // schmal: Knöpfe nur mit Symbol („Speichern“ und „Abbrechen“ hat das Hauptfenster)
 
             // ---------- Hinweis ----------
-            var info = new InfoBanner("Änderungen werden erst mit „Speichern“ übernommen – alphabetisch sortiert, ohne Doppelte und mit vorheriger Sicherung (Extras > Sicherungen öffnen).\n" +
-                "Doppelklick auf ein Spiel öffnet seinen Ordner, Entf entfernt die markierten Einträge.", k) { Dock = DockStyle.Bottom };
+            var info = new InfoBanner(Texte.Get(TextId.GamesBanner), k) { Dock = DockStyle.Bottom };
 
             body.Controls.Add(card);
             body.Controls.Add(actions);
@@ -329,11 +328,11 @@ namespace MonitorDimmer
                 Color color;
                 switch (e.State)
                 {
-                    case EntryState.Found: status = "✓ gefunden"; color = COk; break;
-                    case EntryState.Missing: status = "✗ fehlt"; color = CMissing; break;
-                    case EntryState.Wildcard: status = "Platzhalter"; color = CInfo; break;
-                    case EntryState.FileNameOnly: status = "jeder Ordner"; color = CInfo; break;
-                    default: status = "nicht prüfbar"; color = CMuted; break;
+                    case EntryState.Found: status = "✓ " + Texte.Get(TextId.Found); color = COk; break;
+                    case EntryState.Missing: status = "✗ " + Texte.Get(TextId.Missing); color = CMissing; break;
+                    case EntryState.Wildcard: status = Texte.Get(TextId.Wildcard); color = CInfo; break;
+                    case EntryState.FileNameOnly: status = Texte.Get(TextId.AnyFolder); color = CInfo; break;
+                    default: status = Texte.Get(TextId.NotCheckable); color = CMuted; break;
                 }
                 var item = new ListViewItem(GameName(pat.Expanded)) { Tag = e, UseItemStyleForSubItems = false, ToolTipText = pat.Raw };
                 item.SubItems.Add(Path.GetFileName(pat.Expanded));
@@ -347,8 +346,8 @@ namespace MonitorDimmer
             }
             _list.EndUpdate();
             FitColumns();
-            _summary.Text = string.Format("{0} Einträge   ·   {1} gefunden   ·   {2} fehlen", p.Patterns.Count, found, missing)
-                + (filter.Length > 0 ? "   ·   " + shown + " angezeigt" : "");
+            _summary.Text = Texte.Get(TextId.GamesSummary, p.Patterns.Count, found, missing)
+                + (filter.Length > 0 ? "   ·   " + Texte.Get(TextId.Shown, shown) : "");
             _summary.ForeColor = missing > 0 ? CMissing : CMuted;
             UpdateButtons();
         }
@@ -501,7 +500,7 @@ namespace MonitorDimmer
             catch (Exception ex)
             {
                 Reload();
-                return "Speichern fehlgeschlagen: " + ex.Message;
+                return Texte.Get(TextId.SaveFailed, ex.Message);
             }
             return null;
         }
@@ -512,8 +511,8 @@ namespace MonitorDimmer
             if (p == null) return;
             using (var dlg = new OpenFileDialog
             {
-                Title = "Spiel für \"" + p.Title + "\" auswählen",
-                Filter = "Programme (*.exe)|*.exe",
+                Title = Texte.Get(TextId.ChooseGameFor, p.Title),
+                Filter = Texte.Get(TextId.ExeOnlyFilter),
                 Multiselect = true,
                 InitialDirectory = Directory.Exists(@"C:\Spiele") ? @"C:\Spiele" : ""
             })
@@ -531,8 +530,8 @@ namespace MonitorDimmer
             var p = CurrentProfile;
             var sel = SelectedPaths();
             if (p == null || sel.Count == 0) return;
-            string what = sel.Count == 1 ? "\"" + Path.GetFileName(sel[0]) + "\"" : sel.Count + " Einträge";
-            if (MessageBox.Show(this, what + " aus \"" + p.Title + "\" entfernen?", Text,
+            string what = sel.Count == 1 ? "„" + Path.GetFileName(sel[0]) + "“" : Texte.Get(TextId.NEntries, sel.Count);
+            if (MessageBox.Show(this, Texte.Get(TextId.RemoveFrom, what, p.Title), Text,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             var set = new HashSet<string>(sel, StringComparer.OrdinalIgnoreCase);
             Save(p.Name, CurrentPaths().Where(x => !set.Contains(x)).ToList());
@@ -547,18 +546,18 @@ namespace MonitorDimmer
             var roots = GameScan.Roots(cfg, missing);
             if (roots.Count == 0)
             {
-                MessageBox.Show(this, "Der Ordner C:\\Spiele wurde nicht gefunden.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, Texte.Get(TextId.GamesFolderMissing, @"C:\Spiele"), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             string profileName = p.Name, profileTitle = p.Title;
             _searchButton.Enabled = false;
             _summary.ForeColor = CMuted;
-            _summary.Text = "Suche in " + string.Join(", ", roots) + " ...";
+            _summary.Text = Texte.Get(TextId.SearchingIn, string.Join(", ", roots));
             UseWaitCursor = true;
             var ui = System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext();
             System.Threading.Tasks.Task.Factory.StartNew(() => GameScan.Run(roots, cfg, missing, n =>
-                    BeginInvoke((Action)(() => _summary.Text = "Suche in " + string.Join(", ", roots) + " ...   " + n + " Ordner durchsucht"))))
+                    BeginInvoke((Action)(() => _summary.Text = Texte.Get(TextId.SearchingIn, string.Join(", ", roots)) + "   " + Texte.Get(TextId.FoldersSearched, n)))))
                 .ContinueWith(t =>
                 {
                     if (IsDisposed) return;
@@ -567,13 +566,13 @@ namespace MonitorDimmer
                     FillList();
                     if (t.Exception != null)
                     {
-                        MessageBox.Show(this, "Suche fehlgeschlagen:\r\n" + t.Exception.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(this, Texte.Get(TextId.SearchFailed) + "\r\n" + t.Exception.GetBaseException().Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
                     var results = t.Result;
                     if (!results.Any(r => r.Candidates.Count > 0))
                     {
-                        MessageBox.Show(this, "Keine neuen Spiele und keine fehlenden Programme gefunden.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(this, Texte.Get(TextId.NothingFound), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
                     using (var dlg = new GameScanDialog(results, roots, profileTitle, Icon))
@@ -599,13 +598,13 @@ namespace MonitorDimmer
             var missing = _missingAll.ToList(); // alle fehlenden, auch vom Suchfeld ausgeblendete
             if (missing.Count == 0)
             {
-                MessageBox.Show(this, "Alle Programme in diesem Profil sind vorhanden.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Texte.Get(TextId.AllPresent), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             string preview = string.Join("\r\n", missing.Take(15).Select(x => "  " + x));
-            if (missing.Count > 15) preview += "\r\n  ... und " + (missing.Count - 15) + " weitere";
-            if (MessageBox.Show(this, missing.Count + " nicht gefundene Einträge aus \"" + p.Title + "\" entfernen?\r\n\r\n" + preview +
-                    "\r\n\r\nTipp: Liegt ein Spiel nur auf einem gerade nicht angeschlossenen Laufwerk, besser behalten.",
+            if (missing.Count > 15) preview += "\r\n  ... " + Texte.Get(TextId.AndMore, missing.Count - 15);
+            if (MessageBox.Show(this, Texte.Get(TextId.RemoveMissingQuestion, missing.Count, p.Title) + "\r\n\r\n" + preview +
+                    "\r\n\r\n" + Texte.Get(TextId.RemoveMissingTip),
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             var set = new HashSet<string>(missing, StringComparer.OrdinalIgnoreCase);
             Save(p.Name, CurrentPaths().Where(x => !set.Contains(x)).ToList());
@@ -623,7 +622,7 @@ namespace MonitorDimmer
                 var target = p;
                 menu.Items.Add(mb.Item(target.Title, '\0', () => MoveSelected(target)));
             }
-            if (menu.Items.Count == 0) menu.Items.Add(mb.Info("Kein anderes Profil"));
+            if (menu.Items.Count == 0) menu.Items.Add(mb.Info(Texte.Get(TextId.NoOtherProfile)));
             MenuHelper.ShowOnScreen(menu, _moveButton, new Point(0, _moveButton.Height), false);
         }
 

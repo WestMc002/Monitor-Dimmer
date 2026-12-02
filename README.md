@@ -1,13 +1,13 @@
 # Monitor Dimmer
 
+**Deutsch** · [English version](README.en.md)
+
 Dimmt beim Spielen automatisch die Nebenmonitore und stellt sie danach wieder her.
 Läuft unauffällig im Infobereich der Taskleiste, im Design von Windows 11 (hell und dunkel, mit der Windows-Akzentfarbe).
 
 Sobald ein Spiel aus der Spieleliste im Vordergrund läuft, wendet Monitor Dimmer das passende Profil an: Helligkeit und Kontrast jedes Monitors werden per DDC/CI gesetzt, auf Wunsch laufen zusätzlich Aktionen (z. B. Programme beenden, Energiesparplan oder Audiogerät wechseln). Wird das Spiel beendet, wird alles wieder zurückgestellt.
 
 Neuentwicklung des Monitor Dimmer 1.3 aus dem Jahr 2017; dessen Konfigurationsformat wird weiter gelesen.
-
-> **English:** Monitor Dimmer is a small Windows tray tool that dims your secondary monitors (brightness and contrast via DDC/CI) while a game is in the foreground and restores them afterwards. It can also dim on a schedule (e.g. in the evening) and run actions such as closing programs or switching the power plan. The user interface is in German.
 
 | Hell | Dunkel |
 |---|---|
@@ -41,12 +41,13 @@ Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim E
 - **Ein Fenster** – Monitore, Spieleliste, Aktionen, Zeitplan und Tastenkürzel als Seiten mit Navigation (Doppelklick auf das Tray-Symbol); Speichern und Abbrechen gelten für alle Seiten gemeinsam, Rückfrage bei ungespeicherten Änderungen
 - **Sicherheit** – beim Beenden, Abmelden und nach Abstürzen werden die Monitore entdimmt; die Konfiguration wird vor jedem Speichern versioniert gesichert
 - **Autostart** – mit Adminrechten über die Aufgabenplanung, ohne UAC-Abfrage bei jeder Anmeldung; nur aus einem geschützten Ordner (z. B. unter „Programme“). Aktionen wie „Dienst beenden“ laufen mit Adminrechten nur, wenn sie in Monitor Dimmer gespeichert (bestätigt) wurden; Programme und Internetseiten öffnet Monitor Dimmer immer ohne Adminrechte
+- **Sprache** – Oberfläche, Meldungen und Anleitung auf Deutsch und Englisch; automatisch nach der Windows-Anzeigesprache oder fest unter Einstellungen > Sprache
 - **Updates** – sieht kurz nach jedem Start unter Releases nach einer neuen Version; Installation mit einem Klick im Tray-Menü (Konfiguration bleibt erhalten, abschaltbar im Info-Fenster). Installiert werden nur signierte Updates (`Monitor-Dimmer-<Version>.manifest` im Release)
 
 ## Installation
 
 1. Unter [Releases](../../releases) die neueste `Monitor-Dimmer-<Version>.zip` herunterladen.
-2. `Monitor Dimmer.exe` (und `Liesmich.txt`) in einen eigenen Ordner entpacken, z. B. `C:\Program Files\Monitor Dimmer` (geschützter Ordner, nötig für den Autostart mit Adminrechten).
+2. `Monitor Dimmer.exe` (und `Liesmich.txt`, `Readme.txt`) in einen eigenen Ordner entpacken, z. B. `C:\Program Files\Monitor Dimmer` (geschützter Ordner, nötig für den Autostart mit Adminrechten).
 3. Starten. Beim ersten Start warnt Windows möglicherweise („Der Computer wurde durch Windows geschützt“), weil die EXE nicht signiert ist: auf „Weitere Informationen“ und dann „Trotzdem ausführen“ klicken. Einstellungen und Protokoll legt das Programm unter `%LOCALAPPDATA%\Monitor Dimmer` an (`Configurations` und `TraceLogs`).
 4. Im Tray-Menü unter „Monitore anzeigen …“ prüfen, welche Nummer zu welchem Monitor gehört, und die Profile anpassen.
 
@@ -62,11 +63,12 @@ Die Version (Haupt.Neben.Jahr.MonatTag) wird dabei automatisch hochgezählt, die
 
 | Pfad | Inhalt |
 |---|---|
-| `Quellcode\` | C#-Quelldateien (WinForms, .NET Framework 4) und `app.manifest` |
+| `Quellcode\` | C#-Quelldateien (WinForms, .NET Framework 4) und `app.manifest`; alle Texte für Benutzer auf Deutsch und Englisch in `Texte.cs` |
 | `Resources\` | Icon, GS-Logo, Startkonfiguration `Default.xml` und Beispieldaten `Demo.xml` für die Screenshots (werden in die EXE eingebettet) |
 | `Screenshots\` | Bilder für diese Seite, hell und dunkel (erzeugt die `Erstellen.bat`) |
 | `Erstellen.bat` | Build-Skript |
 | `Liesmich.txt` | Ausführliche Beschreibung und Versionsgeschichte |
+| `Readme.txt` | Anleitung auf Englisch (ohne Versionsgeschichte) |
 
 Zur Laufzeit legt das Programm unter `%LOCALAPPDATA%\Monitor Dimmer` die Ordner `Configurations\` (Einstellungen und deren Sicherungen) und `TraceLogs\` (Protokoll) an. Bis Version 2.59 lagen sie neben der EXE; sie werden beim ersten Start automatisch verschoben.
 

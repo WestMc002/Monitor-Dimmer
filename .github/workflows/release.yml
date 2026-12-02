@@ -1,11 +1,13 @@
 name: Release
 
 # Release v<Version> aus dem signierten Release-Paket im Ordner Release: "Monitor-Dimmer-<Version>.zip"
-# ("Monitor Dimmer.exe" + Liesmich.txt) und "Monitor-Dimmer-<Version>.manifest" (signierte Pruefsumme).
+# ("Monitor Dimmer.exe" + Liesmich.txt, ab 2.92 auch Readme.txt) und "Monitor-Dimmer-<Version>.manifest" (signierte Pruefsumme).
 # Das Paket entsteht auf dem PC des Herausgebers (Erstellen.bat). Der Workflow baut nichts selbst:
 # Er prueft, dass ZIP und Manifest zur Version passen (Name, Version, SHA-256 - die Signatur prueft
 # erst Monitor Dimmer, der Schluessel ist nicht auf GitHub), und haengt beide an das Release.
-# Release-Seite: oben "Änderungen" (Punkte aus dem Commit-Text zur Version), darunter die Installation.
+# Release-Seite: oben "Änderungen" und "Changes" (Punkte aus dem Commit-Text zur Version: Zeilen mit "- " auf
+# Deutsch, danach eine Zeile "English:" und dieselben Punkte auf Englisch), darunter "Installation" auf Deutsch
+# und Englisch. Ohne "English:" gelten alle Punkte als deutsch (Versionen vor der Umstellung).
 # - Run workflow (Versionsnummer) oder Tag v<Version>: Release anlegen; gibt es es schon,
 #   wird nichts neu gebaut, nur der Release-Text aufgefrischt.
 # - Änderung dieser Datei auf main: Release-Texte aller vorhandenen Releases auffrischen.
@@ -72,8 +74,17 @@ jobs:
             $sha = git log --format=%H -F --grep="$ver" -n 1
             if (-not $sha) { $sha = git rev-parse HEAD }
             $body = git log -1 --format=%b $sha
-            $items = @($body -split "`r?`n" | Where-Object { $_ -match '^\s*[-*] ' } | ForEach-Object { '- ' + ($_.Trim() -replace '^[-*]\s+', '') })
+            $items = @(); $points = @(); $english = $false
+            foreach ($z in @($body -split "`r?`n")) {
+              if ($z -match '^\s*English:\s*$') { $english = $true; continue }
+              if ($z -match '^\s*[-*] ') {
+                $punkt = '- ' + ($z.Trim() -replace '^[-*]\s+', '')
+                if ($english) { $points += $punkt } else { $items += $punkt }
+              }
+            }
             if ($items.Count -eq 0) { $items = @('- siehe Liesmich.txt') }
+            $changes = @()
+            if ($points.Count -gt 0) { $changes = @('## Changes', '') + $points + @('') }
             # Texte mit Variablen ohne typografische Anführungszeichen (sonst ParserError in "…")
             $head = @()
             # Signatur-Hinweis nur bei signierten Releases (Manifest im Ordner Release bzw. schon angehängt)
@@ -83,9 +94,11 @@ jobs:
               $signed = $names -contains "Monitor-Dimmer-$ver.manifest"
             }
             $sig = @()
-            if ($signed) { $sig = @("Signatur: ``Monitor-Dimmer-$ver.manifest`` ist die signierte Prüfsumme des ZIP. Monitor Dimmer installiert Updates nur, wenn diese Signatur gültig ist.", '') }
-            $lines = $head + @('## Änderungen', '') + $items + @(
-              '',
+            if ($signed) {
+              $sig = @("Signatur: ``Monitor-Dimmer-$ver.manifest`` ist die signierte Prüfsumme des ZIP. Monitor Dimmer installiert Updates nur, wenn diese Signatur gültig ist.", '',
+                       "Signature: ``Monitor-Dimmer-$ver.manifest`` is the signed checksum of the ZIP. Monitor Dimmer only installs updates with a valid signature.", '')
+            }
+            $lines = $head + @('## Änderungen', '') + $items + @('') + $changes + @(
               '## Installation',
               '',
               "1. ``Monitor-Dimmer-$ver.zip`` herunterladen und ``Monitor Dimmer.exe`` in einen eigenen Ordner entpacken. Für den Autostart mit Adminrechten muss der Ordner geschützt sein, z. B. ``C:\Program Files\Monitor Dimmer``.",
@@ -93,6 +106,12 @@ jobs:
               '3. Spiele über das Symbol im Infobereich zur Spieleliste hinzufügen.',
               '',
               'Voraussetzung: Windows 10/11 mit .NET Framework 4.5 oder neuer und Monitore mit DDC/CI. Ausführliche Beschreibung und Versionsgeschichte: `Liesmich.txt` im ZIP.',
+              '',
+              "1. Download ``Monitor-Dimmer-$ver.zip`` and extract ``Monitor Dimmer.exe`` into a folder of its own. For autostart with administrator rights the folder must be protected, e.g. ``C:\Program Files\Monitor Dimmer``.",
+              '2. Start it. The program creates its settings and log under `%LOCALAPPDATA%\Monitor Dimmer`.',
+              '3. Add games to the game list via the icon in the notification area.',
+              '',
+              'Requirements: Windows 10/11 with .NET Framework 4.5 or later and monitors with DDC/CI. The user interface is available in German and English (automatic by Windows display language, or under Settings > Language). Full description: `Readme.txt` in the ZIP (from 2.92).',
               ''
             ) + $sig
             $lines | Set-Content -Path "notes\$ver.md" -Encoding utf8   # pwsh 7: UTF-8 ohne BOM

@@ -34,27 +34,33 @@ namespace MonitorDimmer
     {
         internal sealed class Info
         {
-            public string Id, Title, ValueLabel, Hint;
+            public string Id;
+            public TextId TitleId, ValueId, HintId;
             public char Glyph;
             public bool HasArguments;
             public bool NoValue;
+            /// <summary>Name, Feldbezeichnung und Hinweis in der eingestellten Sprache; GermanTitle für das Protokoll.</summary>
+            public string Title { get { return Texte.Get(TitleId); } }
+            public string GermanTitle { get { return Texte.German(TitleId); } }
+            public string ValueLabel { get { return ValueId == TextId.None ? "" : Texte.Get(ValueId); } }
+            public string Hint { get { return Texte.Get(HintId); } }
             public override string ToString() { return Title; }
         }
 
         public static readonly Info[] All =
         {
-            new Info { Id = "KillProcess", Title = "Programm beenden", ValueLabel = "Programm (exe)", Glyph = '\uE711', Hint = "Beendet das Programm mit genau diesem Pfad in Ihrer Sitzung. Nur mit Namen (z. B. gsyncit.exe) alle gleichnamigen Programme Ihrer Sitzung." },
-            new Info { Id = "StartProgram", Title = "Programm starten", ValueLabel = "Programm", Glyph = '\uE768', HasArguments = true, Hint = "Startet das Programm, sofern es nicht schon läuft." },
-            new Info { Id = "StopService", Title = "Dienst beenden", ValueLabel = "Dienst", Glyph = '\uE71A', Hint = "Beendet den Windows-Dienst und wartet höchstens 60 Sekunden. Braucht Adminrechte." },
-            new Info { Id = "StartService", Title = "Dienst starten", ValueLabel = "Dienst", Glyph = '\uE768', Hint = "Startet den Windows-Dienst. Braucht Adminrechte." },
-            new Info { Id = "PowerPlan", Title = "Energiesparplan wählen", ValueLabel = "Energiesparplan", Glyph = '\uE83F', Hint = "Schaltet den Energiesparplan um (wie powercfg /setactive)." },
-            new Info { Id = "AudioDevice", Title = "Audiogerät als Standard", ValueLabel = "Wiedergabegerät", Glyph = '\uE767', Hint = "Macht das Gerät zum Standard-Wiedergabegerät (ohne NirCmd)." },
-            new Info { Id = "TaskRun", Title = "Aufgabe ausführen", ValueLabel = "Aufgabe", Glyph = '\uE768', Hint = "Startet eine Aufgabe der Aufgabenplanung." },
-            new Info { Id = "TaskEnable", Title = "Aufgabe aktivieren", ValueLabel = "Aufgabe", Glyph = '\uE73E', Hint = "Aktiviert eine Aufgabe der Aufgabenplanung." },
-            new Info { Id = "TaskDisable", Title = "Aufgabe deaktivieren", ValueLabel = "Aufgabe", Glyph = '\uE711', Hint = "Deaktiviert eine Aufgabe der Aufgabenplanung." },
-            new Info { Id = "Wait", Title = "Warten", ValueLabel = "Sekunden", Glyph = '\uE916', Hint = "Wartet die angegebene Zeit (höchstens 60 Sekunden)." },
-            new Info { Id = "RestoreStopped", Title = "Beendete wieder starten", ValueLabel = "", Glyph = '\uE72C', NoValue = true, Hint = "Startet die Programme und Dienste wieder, die \"Beim Aktivieren\" dieses Profils beendet wurden - nur die, die vorher wirklich liefen, mit ihren ursprünglichen Startparametern." },
-            new Info { Id = "Command", Title = "Befehl ausführen", ValueLabel = "Befehl", Glyph = '\uE756', Hint = "Führt eine Befehlszeile unsichtbar über cmd.exe aus (wartet höchstens 2 Minuten)." },
+            new Info { Id = "KillProcess", TitleId = TextId.ActKill, ValueId = TextId.ActKillValue, HintId = TextId.ActKillHint, Glyph = '\uE711' },
+            new Info { Id = "StartProgram", TitleId = TextId.ActStart, ValueId = TextId.ActStartValue, HintId = TextId.ActStartHint, Glyph = '\uE768', HasArguments = true },
+            new Info { Id = "StopService", TitleId = TextId.ActStopSvc, ValueId = TextId.ActStopSvcValue, HintId = TextId.ActStopSvcHint, Glyph = '\uE71A' },
+            new Info { Id = "StartService", TitleId = TextId.ActStartSvc, ValueId = TextId.ActStartSvcValue, HintId = TextId.ActStartSvcHint, Glyph = '\uE768' },
+            new Info { Id = "PowerPlan", TitleId = TextId.ActPlan, ValueId = TextId.ActPlanValue, HintId = TextId.ActPlanHint, Glyph = '\uE83F' },
+            new Info { Id = "AudioDevice", TitleId = TextId.ActAudio, ValueId = TextId.ActAudioValue, HintId = TextId.ActAudioHint, Glyph = '\uE767' },
+            new Info { Id = "TaskRun", TitleId = TextId.ActTaskRun, ValueId = TextId.ActTaskRunValue, HintId = TextId.ActTaskRunHint, Glyph = '\uE768' },
+            new Info { Id = "TaskEnable", TitleId = TextId.ActTaskOn, ValueId = TextId.ActTaskOnValue, HintId = TextId.ActTaskOnHint, Glyph = '\uE73E' },
+            new Info { Id = "TaskDisable", TitleId = TextId.ActTaskOff, ValueId = TextId.ActTaskOffValue, HintId = TextId.ActTaskOffHint, Glyph = '\uE711' },
+            new Info { Id = "Wait", TitleId = TextId.ActWait, ValueId = TextId.ActWaitValue, HintId = TextId.ActWaitHint, Glyph = '\uE916' },
+            new Info { Id = "RestoreStopped", TitleId = TextId.ActRestore, ValueId = TextId.None, HintId = TextId.ActRestoreHint, Glyph = '\uE72C', NoValue = true },
+            new Info { Id = "Command", TitleId = TextId.ActCmd, ValueId = TextId.ActCmdValue, HintId = TextId.ActCmdHint, Glyph = '\uE756' },
         };
 
         public static Info Find(string id)
@@ -65,13 +71,19 @@ namespace MonitorDimmer
         /// <summary>Lesbarer Text für die Liste, z. B. "Energiesparplan: Höchstleistung".</summary>
         public static string Describe(ActionDef a)
         {
+            return Describe(a, false);
+        }
+
+        /// <summary>german: immer Deutsch (Protokoll), sonst in der eingestellten Sprache.</summary>
+        private static string Describe(ActionDef a, bool german)
+        {
             var info = Find(a.Type);
-            string title = info != null ? info.Title : a.Type;
+            string title = info != null ? (german ? info.GermanTitle : info.Title) : a.Type;
             string value = a.Value ?? "";
             if (a.Type == "PowerPlan") value = SystemLists.PowerPlanName(value);
             else if (a.Type == "Wait") value = value + " s";
             else if (a.Type == "StartProgram") value = Path.GetFileName(value) + (string.IsNullOrEmpty(a.Arguments) ? "" : " " + a.Arguments);
-            else if (a.Type == "RestoreStopped") value = "Programme und Dienste aus \"Beim Aktivieren\"";
+            else if (a.Type == "RestoreStopped") value = german ? Texte.German(TextId.RestoreFromActivate) : Texte.Get(TextId.RestoreFromActivate);
             return title + ":  " + value;
         }
 
@@ -82,10 +94,10 @@ namespace MonitorDimmer
         public static string DescribeForLog(ActionDef a)
         {
             var info = Find(a.Type);
-            string title = info != null ? info.Title : a.Type;
+            string title = info != null ? info.GermanTitle : a.Type;
             if (a.Type == "Command") return title;
             if (a.Type == "StartProgram") return title + ":  " + Path.GetFileName(a.Value ?? "") + (string.IsNullOrEmpty(a.Arguments) ? "" : " (mit Argumenten)");
-            return Describe(a);
+            return Describe(a, true);
         }
     }
 
@@ -113,7 +125,7 @@ namespace MonitorDimmer
             string v = Environment.ExpandEnvironmentVariables((a.Value ?? "").Trim());
             // auch im Test („trusted“) gelten die Schutzprüfungen; dort entfällt nur der Prüfwert (Einzelbestätigung im Fenster)
             string blocked = ActionSeal.Blocked(a, !trusted);
-            if (blocked != null) return "übersprungen: " + blocked;
+            if (blocked != null) return Texte.German(TextId.ResSkipped, blocked);
             try
             {
                 switch (a.Type)
@@ -125,22 +137,22 @@ namespace MonitorDimmer
                     case "StartService": return StartService(v);
                     case "PowerPlan": return PowerPlan(v);
                     case "AudioDevice": return AudioSwitcher.SetDefaultWaiting(v, 60);
-                    case "TaskRun": return SchTasks("/Run /TN \"" + v + "\"", "gestartet");
-                    case "TaskEnable": return SchTasks("/Change /TN \"" + v + "\" /ENABLE", "aktiviert");
-                    case "TaskDisable": return SchTasks("/Change /TN \"" + v + "\" /DISABLE", "deaktiviert");
+                    case "TaskRun": return SchTasks("/Run /TN \"" + v + "\"", Texte.German(TextId.ResStarted));
+                    case "TaskEnable": return SchTasks("/Change /TN \"" + v + "\" /ENABLE", Texte.German(TextId.ResEnabled));
+                    case "TaskDisable": return SchTasks("/Change /TN \"" + v + "\" /DISABLE", Texte.German(TextId.ResDisabled));
                     case "Wait":
                         int s;
                         if (!int.TryParse(v, out s)) s = 1;
                         s = Math.Max(0, Math.Min(60, s));
                         Thread.Sleep(s * 1000);
-                        return s + " s gewartet";
+                        return Texte.German(TextId.ResWaited, s);
                     case "Command": return Command(v);
-                    default: return "unbekannte Aktion \"" + a.Type + "\"";
+                    default: return Texte.German(TextId.ResUnknownAction, a.Type);
                 }
             }
             catch (Exception ex)
             {
-                return "Fehler: " + ex.Message;
+                return Texte.German(TextId.ResError, ex.Message);
             }
         }
 
@@ -155,20 +167,20 @@ namespace MonitorDimmer
             var targets = ProcessTargets.Find(v);
             try
             {
-                if (targets.Count == 0) return "läuft nicht";
+                if (targets.Count == 0) return Texte.German(TextId.ResNotRunning);
                 // Nur ein Name eingetragen und Treffer aus verschiedenen Ordnern: nicht raten, welche Installation gemeint ist
                 if (!ProcessTargets.IsFullPath(v))
                 {
                     int paths = targets.Select(t => t.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                     if (paths > 1)
-                        return "übersprungen: " + paths + " Programme mit diesem Namen aus verschiedenen Ordnern - bitte in der Aktion den vollen Pfad auswählen";
+                        return Texte.German(TextId.ResSkipped, Texte.German(TextId.ResAmbiguous, paths));
                 }
                 // „Beendete wieder starten“ merkt sich genau diese Prozesse (Pfad und Startparameter)
                 if (profile != null) StoppedRegistry.RememberProgram(profile, targets);
                 foreach (var t in targets) ProcessTargets.CloseWindows(t);
                 for (int i = 0; i < 10; i++)
                 {
-                    if (targets.All(t => t.HasExited)) return "beendet";
+                    if (targets.All(t => t.HasExited)) return Texte.German(TextId.ResStopped);
                     Thread.Sleep(500);
                 }
                 string error = null;
@@ -177,8 +189,8 @@ namespace MonitorDimmer
                     string e = ProcessTargets.Terminate(t);
                     if (e != null) error = e;
                 }
-                if (targets.All(t => t.HasExited)) return "reagierte nicht - hart beendet";
-                return "Fehler: läuft noch" + (error != null ? " (" + error + ")" : "");
+                if (targets.All(t => t.HasExited)) return Texte.German(TextId.ResKilled);
+                return error != null ? Texte.German(TextId.ResStillRunningWhy, error) : Texte.German(TextId.ResStillRunning);
             }
             finally
             {
@@ -192,12 +204,12 @@ namespace MonitorDimmer
             // Pfad unmittelbar vor dem Start prüfen (globale Vorgabe „Programmstarts“): nur eine lokale .exe, kein
             // Netzwerkpfad und keine Verknüpfung (Reparse Point) im Pfad – deren Ziel kann sich unbemerkt ändern
             string why = CheckStartPath(path);
-            if (why != null) return "übersprungen: " + why;
-            if (ProcessTargets.IsRunning(path)) return "läuft bereits";
+            if (why != null) return Texte.German(TextId.ResSkipped, why);
+            if (ProcessTargets.IsRunning(path)) return Texte.German(TextId.ResAlreadyRunning);
             // Der Monitor Dimmer läuft mit Adminrechten - Programme aber normal (wie aus dem Startmenü) starten. Mit
             // Adminrechten nie erhöht starten: Pfad und Argumente kommen aus Dateien, die jedes Programm ändern kann.
-            if (UserStarter.Start(path, args, Path.GetDirectoryName(path))) return "gestartet";
-            if (Autostart.IsElevated) return "Fehler: Start ohne Adminrechte nicht möglich";
+            if (UserStarter.Start(path, args, Path.GetDirectoryName(path))) return Texte.German(TextId.ResStarted);
+            if (Autostart.IsElevated) return Texte.German(TextId.ResNoUnelevatedStart);
             // die EXE direkt starten; die Shell nur, wenn Windows Adminrechte verlangt (ERROR_ELEVATION_REQUIRED, 740)
             try
             {
@@ -208,7 +220,7 @@ namespace MonitorDimmer
                 if (ex.NativeErrorCode != 740) throw;
                 using (Process.Start(new ProcessStartInfo(path, args) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) })) { }
             }
-            return "gestartet";
+            return Texte.German(TextId.ResStarted);
         }
 
         /// <summary>null = Start erlaubt, sonst der Grund (nur .exe, lokal, ohne Reparse Point im Pfad).</summary>
@@ -216,28 +228,28 @@ namespace MonitorDimmer
         {
             try
             {
-                if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path)) return "kein vollständiger Pfad";
-                if (!string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase)) return "nur .exe-Dateien werden gestartet";
-                if (ActionSeal.IsNetworkPath(path)) return "Programme auf Netzwerkpfaden werden nicht gestartet";
+                if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path)) return Texte.German(TextId.ResNoFullPath);
+                if (!string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase)) return Texte.German(TextId.ResOnlyExe);
+                if (ActionSeal.IsNetworkPath(path)) return Texte.German(TextId.ResNoNetwork);
                 // erst ohne Zugriff auf das Ziel prüfen, ob eine Verknüpfung im Pfad liegt (Ordner, die ins Netz umleiten)
                 bool missing;
-                if (!ActionSeal.SafeToTouch(path, out missing)) return "im Pfad liegt eine Verknüpfung (Reparse Point), z. B. OneDrive";
-                if (missing || !File.Exists(path)) return "Datei nicht gefunden";
+                if (!ActionSeal.SafeToTouch(path, out missing)) return Texte.German(TextId.ResReparseOneDrive);
+                if (missing || !File.Exists(path)) return Texte.German(TextId.ResFileNotFound);
                 var fi = new FileInfo(path);
-                if ((fi.Attributes & FileAttributes.ReparsePoint) != 0) return "die Datei ist eine Verknüpfung (Reparse Point)";
+                if ((fi.Attributes & FileAttributes.ReparsePoint) != 0) return Texte.German(TextId.ResFileIsReparse);
                 for (var d = fi.Directory; d != null; d = d.Parent)
-                    if ((d.Attributes & FileAttributes.ReparsePoint) != 0) return "im Pfad liegt eine Verknüpfung (Reparse Point): " + d.FullName;
+                    if ((d.Attributes & FileAttributes.ReparsePoint) != 0) return Texte.German(TextId.ResReparseAt, d.FullName);
                 return null;
             }
-            catch (Exception ex) { return "Pfad nicht prüfbar (" + ex.Message + ")"; }
+            catch (Exception ex) { return Texte.German(TextId.ResPathUncheckable, ex.Message); }
         }
 
         /// <summary>Startet die Dienste und Programme wieder, die "Beim Aktivieren" dieses Profils beendet wurden.</summary>
         private static string RestoreStopped(string profile)
         {
-            if (profile == null) return "kein Profil";
+            if (profile == null) return Texte.German(TextId.ResNoProfile);
             var list = StoppedRegistry.Take(profile);
-            if (list.Count == 0) return "nichts zu starten";
+            if (list.Count == 0) return Texte.German(TextId.ResNothingToStart);
             int ok = 0, failed = 0;
             var errors = new List<string>();
             foreach (var e in list.Where(x => x.Kind == "S"))
@@ -259,36 +271,36 @@ namespace MonitorDimmer
             {
                 string r;
                 try { r = StartProgram(e.Path, e.Args); }
-                catch (Exception ex) { r = "Fehler: " + ex.Message; }
+                catch (Exception ex) { r = Texte.German(TextId.ResError, ex.Message); }
                 // Startparameter nicht ins Protokoll (können Zugangsdaten enthalten)
                 Log.Info("  Programm {0}{1} -> {2}", e.Path, string.IsNullOrEmpty(e.Args) ? "" : " (mit Startparametern)", r);
                 if (r.StartsWith("Fehler")) { failed++; errors.Add(Path.GetFileName(e.Path)); } else ok++;
             }
-            return ok + " gestartet" + (failed > 0 ? ", " + failed + " Fehler (" + string.Join(", ", errors) + ")" : "");
+            return failed > 0 ? Texte.German(TextId.ResStartedSomeFailed, ok, failed, string.Join(", ", errors)) : Texte.German(TextId.ResStartedCount, ok);
         }
 
         private static string StopService(string name, string profile)
         {
-            if (!ServiceExists(name)) return "nicht vorhanden - übersprungen";
+            if (!ServiceExists(name)) return Texte.German(TextId.ResMissingSkipped);
             using (var sc = new ServiceController(name))
             {
-                if (sc.Status == ServiceControllerStatus.Stopped) return "war schon beendet";
+                if (sc.Status == ServiceControllerStatus.Stopped) return Texte.German(TextId.ResWasStopped);
                 if (profile != null) StoppedRegistry.RememberService(profile, name);
                 if (sc.Status != ServiceControllerStatus.StopPending) sc.Stop();
                 sc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(60));
-                return "beendet";
+                return Texte.German(TextId.ResStopped);
             }
         }
 
         internal static string StartService(string name)
         {
-            if (!ServiceExists(name)) return "nicht vorhanden - übersprungen";
+            if (!ServiceExists(name)) return Texte.German(TextId.ResMissingSkipped);
             using (var sc = new ServiceController(name))
             {
-                if (sc.Status == ServiceControllerStatus.Running) return "läuft bereits";
+                if (sc.Status == ServiceControllerStatus.Running) return Texte.German(TextId.ResAlreadyRunning);
                 if (sc.Status != ServiceControllerStatus.StartPending) sc.Start();
                 sc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30));
-                return "gestartet";
+                return Texte.German(TextId.ResStarted);
             }
         }
 
@@ -320,21 +332,21 @@ namespace MonitorDimmer
         {
             v = PlanAlias(v);
             Guid g;
-            if (!Guid.TryParse(v, out g)) return "Fehler: keine gültige GUID";
+            if (!Guid.TryParse(v, out g)) return Texte.German(TextId.ResBadGuid);
             uint r = PowerSetActiveScheme(IntPtr.Zero, ref g);
-            return r == 0 ? "aktiv: " + SystemLists.PowerPlanName(v) : "Fehler " + r;
+            return r == 0 ? Texte.German(TextId.ResPlanActive, SystemLists.PowerPlanName(v)) : Texte.German(TextId.ResErrorCode, r);
         }
 
         private static string SchTasks(string args, string ok)
         {
             int code = RunHidden(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args, 15000);
-            return code == 0 ? ok : "Fehler (Exitcode " + code + ")";
+            return code == 0 ? ok : Texte.German(TextId.ResExitError, code);
         }
 
         private static string Command(string cmd)
         {
             int code = RunHidden(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c " + cmd, 120000, ActionSeal.CommandDir); // /d: ohne AutoRun aus der Registry
-            return code == int.MinValue ? "läuft nach 2 Minuten noch" : "beendet (Exitcode " + code + ")";
+            return code == int.MinValue ? Texte.German(TextId.ResCmdTimeout) : Texte.German(TextId.ResCmdExit, code);
         }
 
         /// <summary>Startet unsichtbar und wartet; int.MinValue = Zeit abgelaufen.</summary>
@@ -637,7 +649,7 @@ namespace MonitorDimmer
                 Thread.Sleep(2000);
                 r = SetDefault(name);
             }
-            if (sw.Elapsed.TotalSeconds >= 2 && !r.StartsWith("Fehler")) r += " (nach " + (int)sw.Elapsed.TotalSeconds + " s)";
+            if (sw.Elapsed.TotalSeconds >= 2 && !r.StartsWith("Fehler")) r = Texte.German(TextId.ResAfterSeconds, r, (int)sw.Elapsed.TotalSeconds);
             return r;
         }
 
@@ -648,11 +660,11 @@ namespace MonitorDimmer
             Func<Device, bool> exact = d => Eq(d.FriendlyName, name) || Eq(d.Desc, name) || Eq(d.Interface, name);
             var dev = devices.FirstOrDefault(exact)
                 ?? devices.FirstOrDefault(d => Has(d.FriendlyName, name) || Has(d.Interface, name));
-            if (dev == null) return "Fehler: Gerät \"" + name + "\" nicht gefunden (nicht angeschlossen?)";
+            if (dev == null) return Texte.German(TextId.ResDeviceNotFound, name);
             var pc = (IPolicyConfig)new PolicyConfigCom();
             int r1 = pc.SetDefaultEndpoint(dev.Id, 0); // Konsole
             int r2 = pc.SetDefaultEndpoint(dev.Id, 1); // Multimedia
-            return r1 == 0 && r2 == 0 ? "Standard: " + (dev.FriendlyName ?? name) : "Fehler 0x" + (r1 != 0 ? r1 : r2).ToString("X8");
+            return r1 == 0 && r2 == 0 ? Texte.German(TextId.ResDefaultDevice, dev.FriendlyName ?? name) : Texte.German(TextId.ResErrorCode, "0x" + (r1 != 0 ? r1 : r2).ToString("X8"));
         }
 
         private static bool Eq(string a, string b) { return a != null && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase); }
@@ -678,7 +690,7 @@ namespace MonitorDimmer
                 Match m;
                 // Zeitlimit (fremde Daten): Zeitüberschreitung = nicht eindeutig prüfbar, Skript nicht übernehmen
                 try { m = Regex.Match(args, "\"([^\"]+\\.(bat|cmd))\"|(\\S+\\.(bat|cmd))", RegexOptions.IgnoreCase, RxLimit); }
-                catch (RegexMatchTimeoutException) { notes.Add("Aufruf nicht übernommen (nicht eindeutig prüfbar)"); continue; }
+                catch (RegexMatchTimeoutException) { notes.Add(Texte.Get(TextId.ImportCallSkipped)); continue; }
                 string bat = m.Success ? Environment.ExpandEnvironmentVariables(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[3].Value) : null;
                 if (bat == null || !File.Exists(bat))
                 {
@@ -692,7 +704,7 @@ namespace MonitorDimmer
                 string[] batLines = SafeIo.ReadLines(bat, ScriptLimit, Encoding.GetEncoding(850));
                 if (batLines == null)
                 {
-                    notes.Add(Path.GetFileName(bat) + " nicht übernommen (größer als 1 MiB)");
+                    notes.Add(Texte.Get(TextId.ImportTooLarge, Path.GetFileName(bat)));
                     continue;
                 }
                 foreach (var raw in batLines)
@@ -710,7 +722,7 @@ namespace MonitorDimmer
                     catch (RegexMatchTimeoutException)
                     {
                         // nicht eindeutig prüfbar: Zeile nicht übernehmen (auch nicht als „Befehl ausführen“)
-                        notes.Add(Path.GetFileName(bat) + ", Zeile " + lineNo + " nicht übernommen (nicht eindeutig prüfbar)");
+                        notes.Add(Texte.Get(TextId.ImportLineSkipped, Path.GetFileName(bat), lineNo));
                     }
                 }
                 notes.Add(Path.GetFileName(bat));
@@ -1335,25 +1347,25 @@ namespace MonitorDimmer
                 switch (a.Type)
                 {
                     case "StartProgram":
-                        return File.Exists(v) ? Ok() : Err(2, "Datei fehlt");
+                        return File.Exists(v) ? Ok() : Err(2, Texte.Get(TextId.ChkFileMissing));
                     case "StopService":
                     case "StartService":
-                        return Services.Contains(v) ? Ok() : Err(1, "Dienst nicht vorhanden - wird übersprungen");
+                        return Services.Contains(v) ? Ok() : Err(1, Texte.Get(TextId.ChkServiceMissing));
                     case "TaskRun":
                     case "TaskEnable":
                     case "TaskDisable":
                         if (Tasks.Count == 0) return Ok(); // Liste nicht lesbar - nicht als Fehler zeigen
-                        return Tasks.Contains(v) ? Ok() : Err(2, "Aufgabe nicht vorhanden");
+                        return Tasks.Contains(v) ? Ok() : Err(2, Texte.Get(TextId.ChkTaskMissing));
                     case "PowerPlan":
                         string g = ActionExecutor.PlanAlias(v);
                         if (Plans.Count == 0) return Ok();
-                        return Plans.Contains(g) ? Ok() : Err(2, "Energiesparplan nicht vorhanden");
+                        return Plans.Contains(g) ? Ok() : Err(2, Texte.Get(TextId.ChkPlanMissing));
                     case "AudioDevice":
-                        return AudioSwitcher.Exists(v) ? Ok() : Err(1, "Gerät gerade nicht angeschlossen");
+                        return AudioSwitcher.Exists(v) ? Ok() : Err(1, Texte.Get(TextId.ChkDeviceMissing));
                     case "KillProcess":
-                        return v.Length > 0 ? Ok() : Err(2, "kein Programm angegeben");
+                        return v.Length > 0 ? Ok() : Err(2, Texte.Get(TextId.ChkNoProgram));
                     default:
-                        return ActionTypes.Find(a.Type) == null ? Err(2, "unbekannte Aktion") : Ok();
+                        return ActionTypes.Find(a.Type) == null ? Err(2, Texte.Get(TextId.ChkUnknown)) : Ok();
                 }
             }
             catch { return Ok(); }
