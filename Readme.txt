@@ -354,6 +354,11 @@ however, is under %LOCALAPPDATA% and can be changed by any program. Therefore:
   configuration was changed outside Monitor Dimmer since then, these actions
   are skipped and a notification appears; clicking it opens "Actions" to
   check and save.
+  The check value also covers the content of the files an action calls. If
+  such a file cannot be read (e.g. locked, currently open for writing in
+  another program or no access) or is too large for the check, nothing is
+  confirmed: saving names the file, and the actions do not run with
+  administrator rights.
 - With administrator rights, commands and scripts only run from protected
   folders (owner and write access only for administrators, SYSTEM or
   TrustedInstaller), e.g. Windows or "Program Files". This applies to every

@@ -1056,11 +1056,25 @@ namespace MonitorDimmer
             return false;
         }
 
-        /// <summary>Datei über der Prüfgrenze: nicht prüfbar, verhindert die Freigabe.</summary>
-        private sealed class ScriptTooLargeException : Exception
+        /// <summary>
+        /// Datei, deren Inhalt für die Freigabe maßgeblich ist, aber nicht geprüft werden kann (über der Prüfgrenze oder
+        /// nicht lesbar): bricht die Berechnung des Prüfwerts ab und verhindert so die Freigabe (Speichern meldet es,
+        /// beim Laden gilt der Prüfwert als ungültig). Seit 2.95 auch bei Lesefehlern: Vorher ging „unlesbar:<Typ>“ statt
+        /// des Inhalts in den Prüfwert ein, und eine Freigabe blieb gültig, solange derselbe Fehler wieder auftrat.
+        /// </summary>
+        private sealed class SealFileException : Exception
         {
-            public ScriptTooLargeException(string name, string limit)
-                : base(Texte.German(TextId.ResSealFileTooLarge, name, limit)) { }
+            private SealFileException(string message) : base(message) { }
+
+            public static SealFileException TooLarge(string name, string limit)
+            {
+                return new SealFileException(Texte.German(TextId.ResSealFileTooLarge, name, limit));
+            }
+
+            public static SealFileException Unreadable(string name, string reason)
+            {
+                return new SealFileException(Texte.German(TextId.ResSealFileUnreadable, name, reason));
+            }
         }
 
         /// <summary>Höchstgröße anderer Dateien (z. B. Programme) für den Prüfwert (256 MiB).</summary>
@@ -1097,7 +1111,10 @@ namespace MonitorDimmer
                 string ext = (Path.GetExtension(path) ?? "").ToLowerInvariant();
                 bool script = ext == ".bat" || ext == ".cmd" || ext == ".ps1";
                 using (var sha = SHA256.Create())
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                // nur Lesen mit anderen teilen (wie die Skriptprüfung): Während des Hashens darf niemand schreiben oder
+                // löschen, sonst bildete der Prüfwert einen Zwischenstand ab. Ist die Datei gerade zum Schreiben offen,
+                // scheitert das Öffnen (Freigabekonflikt) und wird unten wie jeder Lesefehler gemeldet: keine Freigabe.
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     if (!script)
                     {
@@ -1108,7 +1125,7 @@ namespace MonitorDimmer
                         while ((r = fs.Read(chunk, 0, chunk.Length)) > 0)
                         {
                             total += r;
-                            if (total > FileLimit) throw new ScriptTooLargeException(Path.GetFileName(path), "256 MB");
+                            if (total > FileLimit) throw SealFileException.TooLarge(Path.GetFileName(path), "256 MB");
                             sha.TransformBlock(chunk, 0, r, null, 0);
                         }
                         sha.TransformFinalBlock(chunk, 0, 0);
@@ -1119,12 +1136,17 @@ namespace MonitorDimmer
                     var buf = new byte[ScriptLimit + 1];
                     int n = 0, k;
                     while (n < buf.Length && (k = fs.Read(buf, n, buf.Length - n)) > 0) n += k;
-                    if (n > ScriptLimit) throw new ScriptTooLargeException(Path.GetFileName(path), "1 MB");
+                    if (n > ScriptLimit) throw SealFileException.TooLarge(Path.GetFileName(path), "1 MB");
                     return BitConverter.ToString(sha.ComputeHash(buf, 0, n)).Replace("-", "");
                 }
             }
-            catch (ScriptTooLargeException) { throw; }
-            catch (Exception ex) { return "unlesbar:" + ex.GetType().Name; }
+            catch (SealFileException) { throw; }
+            // zwischen Prüfung und Öffnen gelöscht: wie „fehlt“ (ein späteres Anlegen ändert den Prüfwert)
+            catch (FileNotFoundException) { return "fehlt"; }
+            catch (DirectoryNotFoundException) { return "fehlt"; }
+            // sonstiger Lesefehler (gesperrt bzw. gerade zum Schreiben offen, keine Rechte, E/A-Fehler): Inhalt ungeprüft,
+            // also keine Freigabe
+            catch (Exception ex) { throw SealFileException.Unreadable(Path.GetFileName(path), ex.Message); }
         }
 
         // ------------------------------------------------------------------ Geschützte Ordner

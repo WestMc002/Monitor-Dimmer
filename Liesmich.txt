@@ -7,6 +7,12 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.95           Lässt sich eine Datei, die eine Aktion aufruft, nicht
+                 lesen, wird die Aktion nicht mehr freigegeben (vorher
+                 galt die Freigabe, solange derselbe Lesefehler wieder
+                 auftrat); Speichern nennt die Datei. Während der
+                 Prüfung darf niemand in die Datei schreiben; ist sie
+                 gerade zum Schreiben geöffnet, gilt sie als nicht lesbar
   2.94           "Extras" unten in der Navigation hat jetzt einen
                  Schraubenschlüssel statt des Zahnrads, das gehört der
                  Seite "Allgemein"
@@ -573,6 +579,11 @@ aber unter %LOCALAPPDATA% und lässt sich von jedem Programm ändern. Deshalb:
   nach). Wurde die Konfiguration seitdem außerhalb von Monitor Dimmer
   geändert, werden diese Aktionen übersprungen und ein Hinweis erscheint;
   ein Klick darauf öffnet "Aktionen" zum Prüfen und Speichern.
+  Der Prüfwert umfasst auch den Inhalt der Dateien, die eine Aktion aufruft.
+  Lässt sich eine solche Datei nicht lesen (z. B. gesperrt, gerade von
+  einem anderen Programm zum Schreiben geöffnet oder keine Rechte) oder ist
+  sie zu groß für die Prüfung, wird nichts freigegeben: Speichern meldet
+  die Datei, und die Aktionen laufen mit Adminrechten nicht.
 - Befehle und Skripte laufen mit Adminrechten nur aus geschützten Ordnern
   (Besitzer und Schreibrechte nur Administratoren, SYSTEM bzw.
   TrustedInstaller), z. B. Windows oder "Programme". Das gilt für jede Datei,
