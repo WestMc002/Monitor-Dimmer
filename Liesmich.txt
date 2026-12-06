@@ -7,6 +7,9 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.94           "Extras" unten in der Navigation hat jetzt einen
+                 Schraubenschlüssel statt des Zahnrads, das gehört der
+                 Seite "Allgemein"
   2.93           Neue Seite "Allgemein" im Fenster mit Speichern/Abbrechen:
                  Sprache, Mit Windows starten, Sanft überblenden,
                  Standardgröße des Fensters, Automatisch prüfen/

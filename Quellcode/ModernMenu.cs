@@ -529,6 +529,7 @@ namespace MonitorDimmer
         public const char Brightness = '\uE706'; // Sanft überblenden
         public const char Language = '\uE774'; // Sprache (Globus)
         public const char ResetSize = '\uE73F'; // Standardgröße wiederherstellen (BackToWindow)
+        public const char Tools = '\uE90F'; // Extras (Schraubenschlüssel, „Repair“): unterscheidet sich vom Zahnrad der Seite „Allgemein“
         public const char Auto = '';
 
         internal static string IconFont()

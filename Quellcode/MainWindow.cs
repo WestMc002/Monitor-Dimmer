@@ -107,8 +107,9 @@ namespace MonitorDimmer
                 _nav.Controls.Add(b);
                 _buttons[p] = b;
             }
-            // unten: Extras (Zahnrad; reines Einstellungsfenster, darum nicht „Einstellungen“), darunter Beenden (Ein/Aus)
-            _navSettings = new NavButton(Texte.Get(TextId.Extras), MenuHelper.Settings, k) { Visible = settings != null };
+            // unten: Extras (Schraubenschlüssel; reines Einstellungsfenster, darum nicht „Einstellungen“, und das Zahnrad
+            // gehört seit 2.93 der Seite „Allgemein“), darunter Beenden (Ein/Aus)
+            _navSettings = new NavButton(Texte.Get(TextId.Extras), MenuHelper.Tools, k) { Visible = settings != null };
             _navSettings.Click += (s, e) =>
             {
                 if (settings == null) return;
