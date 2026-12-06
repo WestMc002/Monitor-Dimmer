@@ -185,7 +185,13 @@ namespace MonitorDimmer
 
         // ------------------------------------------------------------------ Prüfwert
 
-        /// <summary>Prüfwert über alle Aktionen und alten Skripte aller Profile und den Inhalt der Dateien, die sie aufrufen.</summary>
+        /// <summary>
+        /// Prüfwert über alle Aktionen und alten Skripte aller Profile und den Inhalt der Dateien, die sie aufrufen.
+        /// Felder seit Einführung des Prüfwerts (2.75): Profil, Aktion+/-, Wert, Argumente, Datei, Skript, Programm, Unsichtbar.
+        /// Neue Felder nur über AddedLater aufnehmen (globale Vorgabe „Prüfwerte über Einstellungen“, Referenz Sync Pilot
+        /// JobSeal.AddedLater): mit Standardwert ändern sie den Prüfwert nicht, sonst wären nach einem Update alle Aktionen
+        /// „seit der letzten Bestätigung geändert“. Jedes neue Feld hier eintragen (bisher keines).
+        /// </summary>
         public static string Hash(AppConfig config, string resources)
         {
             var b = new StringBuilder("v1\n");
@@ -194,6 +200,9 @@ namespace MonitorDimmer
                 v = v ?? "";
                 b.Append(k).Append('=').Append(v.Length).Append(':').Append(v).Append('\n');
             };
+            // später hinzugekommenes Feld: geht nur mit vom Standard abweichendem Wert ein (Beispiel für ein neues Feld X
+            // einer Aktion a mit Standard "": addedLater("X", a.X, "");)
+            Action<string, string, string> addedLater = (k, v, standard) => { if ((v ?? "") != (standard ?? "")) add(k, v); };
             foreach (var p in config.Profiles.OrderBy(x => x.Name, StringComparer.Ordinal))
             {
                 add("Profil", p.Name);

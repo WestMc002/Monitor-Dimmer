@@ -1,10 +1,21 @@
 MONITOR DIMMER 2
 ================
 
-Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer) bzw.
-Eigenschaften > Details der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
+Aktuelle Version: siehe Info-Fenster (Klick auf die Versionsnummer).
+Angezeigt wird ab 2.93 nur Haupt.Neben (z. B. 2.93); die volle Nummer mit
+Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
+der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.93           Neue Seite "Allgemein" im Fenster mit Speichern/Abbrechen:
+                 Sprache, Mit Windows starten, Sanft überblenden,
+                 Standardgröße des Fensters, Automatisch prüfen/
+                 aktualisieren, Sicherungen und Datenordner. Tray-Menü
+                 neu geordnet (Einstellungen …, Modus und Spiel, Mit
+                 Windows starten, Update, Info, Beenden); Klick auf das
+                 Symbol öffnet das Fenster. Das Fenster merkt sich Größe
+                 und Bildschirm. Kurze Versionsnummer (nur Haupt.Neben,
+                 z. B. 2.93); Info-Fenster ohne die Update-Schalter
   2.92.2026.1202 Zweisprachig: Oberfläche, Meldungen und Anleitung auf
                  Deutsch und Englisch (Readme.txt); die Sprache richtet sich
                  nach Windows und lässt sich unter Einstellungen > Sprache
@@ -215,7 +226,8 @@ Datenordner: Alle Einstellungen und Protokolle liegen unter
 %LOCALAPPDATA%\Monitor Dimmer (Configurations mit Default.xml, Sicherungen,
 Update.ini, Fenster.ini und "Beendete Programme - <Konfiguration>.txt";
 TraceLogs;
-UnhandledExceptions). Öffnen über Einstellungen > "Datenordner öffnen".
+UnhandledExceptions). Öffnen über die Seite "Allgemein" > Datenordner bzw.
+Extras > "Datenordner öffnen".
 Bis Version 2.59 lagen diese Ordner neben der EXE; beim ersten Start einer
 neueren Version werden sie einmalig dorthin verschoben (vorhandene Dateien
 am neuen Ort werden nie überschrieben). Alle Pfade wie Configurations\...
@@ -251,9 +263,11 @@ ERSTER START
 ------------
 1. "Monitor Dimmer.exe" starten. Für Aktionen wie "Dienst beenden" mit
    Rechtsklick "Als Administrator ausführen".
-2. Im Tray-Menü "Monitore anzeigen..." prüfen, welche Nummer (Handle) zu
-   welchem Monitor gehört, und die Profile anpassen.
-3. Im Tray-Menü "Mit Windows starten (mit Adminrechten)" anhaken. Das legt
+2. Mit einem Klick auf das Tray-Symbol das Fenster öffnen und auf der Seite
+   "Monitore" prüfen, welche Nummer (Handle) zu welchem Monitor gehört,
+   und die Profile anpassen.
+3. Im Tray-Menü "Mit Windows starten" einschalten (oder im Fenster auf der
+   Seite "Allgemein" und "Speichern"; startet mit Adminrechten). Das legt
    eine Aufgabe "Monitor Dimmer" in der Aufgabenplanung an (Start 15 s nach
    der Anmeldung, mit Adminrechten, ohne UAC-Abfrage). Das geht nur, wenn
    "Monitor Dimmer.exe" in einem geschützten Ordner liegt, z. B. unter
@@ -264,9 +278,9 @@ WAS IST NEU
 -----------
 - Sprache: Oberfläche, Menüs, Meldungen und Hinweise gibt es auf Deutsch
   und Englisch. Automatisch gilt die Windows-Anzeigesprache (Deutsch bei
-  "de", sonst Englisch); fest einstellen über Einstellungen > Sprache im
-  Tray-Menü bzw. Extras > Sprache im Fenster ("Automatisch", "Deutsch",
-  "English"). Die Wahl gilt sofort und steht in der Konfiguration unter
+  "de", sonst Englisch); fest einstellen im Fenster auf der Seite
+  "Allgemein" > Sprache ("Automatisch", "Deutsch", "English"). Die Wahl
+  gilt nach "Speichern" und steht in der Konfiguration unter
   <Language> ("", "DE" oder "EN"). Die Anleitung öffnet sich in der
   eingestellten Sprache (Liesmich.txt bzw. Readme.txt). Meldungen und
   Ergebnisse von Aktionen (auch "Jetzt testen" und die Gründe der
@@ -280,7 +294,7 @@ WAS IST NEU
   (Ungedimmt)" im Menü hebt den Zeitplan auf. In der Konfiguration:
   <Schedule Enabled="true" Profile="..." From="20:00" To="07:00" />
 - Sanftes Überblenden: Die Helligkeit wechselt in mehreren Schritten statt
-  zu springen. Abschaltbar unter Einstellungen > Sanft überblenden
+  zu springen. Abschaltbar auf der Seite "Allgemein" > Sanft überblenden
   (<SmoothTransition> in der Konfiguration), z. B. wenn ein Monitor dabei
   flackert oder träge reagiert.
 - Feste Monitor-Nummern: Die Handle-Nummer hängt jetzt am Monitor (Typ und
@@ -293,17 +307,28 @@ WAS IST NEU
 - Reagiert ein Monitor nicht auf die Werte (DDC/CI aus?), erscheint ein
   Hinweis im Infobereich - einmal, bis der Monitor wieder reagiert.
 - Spieleliste: Suchfeld über der Liste (Spielname oder Pfad).
-- Ein Fenster für alles: Monitore, Spieleliste, Aktionen, Zeitplan und
-  Tastenkürzel sind Seiten mit Navigation links. Die Einträge im Tray-Menü öffnen das
-  Fenster direkt auf der passenden Seite, ein Doppelklick auf das
-  Tray-Symbol mit der Spieleliste. Das Info-Fenster bleibt ein kleines
-  Fenster (Klick auf die Versionsnummer).
+- Ein Fenster für alles: Monitore, Spieleliste, Aktionen, Zeitplan,
+  Tastenkürzel und Allgemein sind Seiten mit Navigation links. Ein Klick
+  oder Doppelklick auf das Tray-Symbol bzw. "Einstellungen …" im
+  Tray-Menü öffnet das Fenster (zuerst mit der Spieleliste, danach mit der
+  zuletzt gezeigten Seite). Das Info-Fenster bleibt ein kleines Fenster
+  (Klick auf die Versionsnummer).
+  Seite "Allgemein" (Karten Allgemein, Start und Hintergrund, Dimmen,
+  Fenster, Updates, Sichern und Wiederherstellen): Sprache, Mit Windows
+  starten, Sanft überblenden, Standardgröße wiederherstellen, Automatisch
+  prüfen, Automatisch aktualisieren, Sicherungen und Datenordner öffnen.
+  Schalter gelten erst nach "Speichern"; "Mit Windows starten" wird dabei
+  nur geändert, wenn es auf der Seite umgeschaltet wurde (das Tray-Menü
+  schaltet es sofort um).
+  Das Fenster startet mittig auf dem Bildschirm, auf dem es zuletzt war
+  (sonst auf dem Bildschirm mit dem Mauszeiger), und merkt sich Größe und
+  "maximiert" (in Configurations\Fenster.ini, nur auf diesem PC).
   Die Navigation lässt sich mit ☰ ein- und ausklappen und mit der
   Stecknadel anpinnen (gespeichert in Configurations\Fenster.ini). Nicht
   angepinnt klappt sie auch aus, wenn die Maus kurz darauf verweilt. Unten
   in der Navigation öffnet "Extras" ein Menü (Info, Anleitung, Protokoll,
-  Sicherungen, Konfiguration, Programm- und Datenordner, Mit Windows
-  starten, Sanft überblenden, Sprache); "Beenden" beendet das Programm ganz.
+  Sicherungen, Konfiguration, Programm- und Datenordner); "Beenden"
+  beendet das Programm ganz.
   "Speichern" und "Abbrechen" stehen einmal unten im Fenster und gelten
   für alle Seiten: Ein Seitenwechsel verwirft nichts, die Änderungen
   werden über alle Seiten gesammelt und gemeinsam gespeichert. Wer das
@@ -311,15 +336,22 @@ WAS IST NEU
   beendet, wird gefragt ("Änderungen verwerfen?"). Das Programm läuft
   nach dem Schließen im Infobereich weiter.
 - Tray-Menü:
+  * Aufbau wie in allen Programmen des Autors: oben Name, Version und
+    Status (grün = Automatik, grau = Profil fest bzw. pausiert, orange =
+    Aktionen mit Adminrechten nicht bestätigt; bei neuer Version
+    "v2.93 → 2.94"), darunter "Einstellungen …" (öffnet das Fenster),
+    Modus und Spiel, "Mit Windows starten" (das Menü bleibt beim
+    Umschalten offen), unten "Update auf … installieren" (nur bei neuer
+    Version), "Info über Monitor Dimmer" und "Beenden"
   * Modernes Menü im Windows-11-Stil (runde Ecken, Symbole, Status oben,
     folgt dem hellen/dunklen Windows-Design, zeigt die Tastenkürzel an)
   * Automatik oder ein Profil fest erzwingen (wie bisher)
   * "<spiel>.exe zur Spieleliste hinzufügen": nimmt das zuletzt aktive
     Programm in ein Profil auf, ohne die XML von Hand zu bearbeiten
-  * Monitore anzeigen: grafische Übersicht (Anordnung, Helligkeit,
+  * Seite "Monitore": grafische Übersicht (Anordnung, Helligkeit,
     Kontrast, Werte je Profil). Solange das Fenster offen ist, steht auf
     jedem Monitor groß seine Handle-Nummer.
-  * Spieleliste bearbeiten: je Profil alle Spiele mit Icon und Status
+  * Seite "Spieleliste": je Profil alle Spiele mit Icon und Status
     (gefunden/fehlt), hinzufügen, entfernen, alle fehlenden entfernen,
     in ein anderes Profil verschieben, Ordner öffnen; übernommen wird erst
     mit "Speichern", "Abbrechen" verwirft die Änderungen
@@ -339,8 +371,8 @@ WAS IST NEU
   * Die Liste wird immer alphabetisch sortiert, ohne Doppelte und einheitlich
     eingerückt gespeichert. Vorher wird eine Sicherung angelegt (siehe unten).
   * Konfiguration bearbeiten/neu laden, Protokoll öffnen
-  * Doppelklick auf das Symbol öffnet das Fenster mit der Spieleliste;
-    Pause ein/aus über das Menü bzw. Tastenkürzel
+  * Klick auf das Symbol öffnet das Fenster; Pause ein/aus über das Menü
+    bzw. Tastenkürzel
 - Dunkles Design: Menü und alle Fenster richten sich automatisch nach Windows
   (Einstellungen > Personalisierung > Farben). Das Menü folgt dem
   Windows-Modus, die Fenster dem App-Modus. Gilt ab dem nächsten Öffnen.
@@ -348,8 +380,8 @@ WAS IST NEU
   Programm, beim Start und nach jeder Änderung von Hand wird der Stand von
   Default.xml nach Configurations\Sicherungen kopiert, z. B.
   Default_2026-10-29_153012.xml. Gleiche Stände werden nicht doppelt
-  gesichert, die neuesten 50 bleiben erhalten. Tray-Menü: Einstellungen >
-  "Sicherungen öffnen". Zurückholen: Datei nach Configurations kopieren und
+  gesichert, die neuesten 50 bleiben erhalten. Öffnen über die Seite
+  "Allgemein" > Sicherungen bzw. Extras > "Sicherungen öffnen". Zurückholen: Datei nach Configurations kopieren und
   in Default.xml umbenennen (wird automatisch neu geladen). Eine alte
   Default.xml.bak wird einmalig dorthin übernommen.
   Gespeichert wird über eine Zwischendatei, Default.xml ist dadurch nie
@@ -366,7 +398,7 @@ WAS IST NEU
 - Platzhalter in ProcessExecutableFilePath: * und ?
   z. B. C:\Spiele\Battlefield*\bf*.exe
   Nur ein Dateiname (z. B. bf6.exe) gilt für jeden Ordner.
-- Tastenkürzel: im Tray-Menü unter "Tastenkürzel..." anzeigen, hinzufügen,
+- Tastenkürzel: im Fenster auf der Seite "Tastenkürzel" anzeigen, hinzufügen,
   ändern und entfernen (Kombination einfach drücken). Gespeichert wird in
   Configurations\Default.xml im Abschnitt <Hotkeys>, dort auch von Hand
   änderbar. Änderungen gelten sofort.
@@ -390,7 +422,7 @@ WAS IST NEU
   Eintrag, was die jeweilige Aktion genau macht.
   Ist eine Kombination schon von einem anderen Programm belegt, erscheint
   ein Hinweis und der Eintrag im Protokoll.
-- Aktionen (Tray-Menü > "Aktionen..."): Was beim Aktivieren und beim
+- Aktionen (Seite "Aktionen" im Fenster): Was beim Aktivieren und beim
   Deaktivieren eines Profils passiert, wird im Fenster zusammengestellt statt
   in .bat-Skripten. Bausteine: Programm beenden/starten, Dienst
   beenden/starten (wartet höchstens 60 s), Energiesparplan wählen,
@@ -465,7 +497,7 @@ WAS IST NEU
 - Fußzeile in allen Fenstern mit GS-Logo (Resources\GS-Logo.png), Name und
   Website; ein Klick darauf öffnet www.westmc002.de.
 - Info-Fenster: Klick auf die blaue Versionsnummer oben auf einer Seite oder
-  Tray-Menü > Einstellungen > "Info über Monitor Dimmer". Zeigt Logo,
+  Tray-Menü > "Info über Monitor Dimmer". Zeigt Logo,
   Version, Entwickler, Erstelldatum, Farbschema und Programmordner, dazu
   Knöpfe für die Anleitung (Liesmich.txt bzw. Readme.txt) und die
   Konfigurations-Sicherungen.
@@ -480,7 +512,8 @@ WAS IST NEU
   Programm wird höchstens alle 20 Stunden erneut nachgesehen. Übertragen
   wird nur die Abfrage.
   Gibt es eine, erscheint einmalig ein Hinweis (Klick darauf startet das
-  Update), oben im Tray-Menü steht fett "Update auf ... installieren", und
+  Update), im Tray-Menü steht unten über "Info" fett "Update auf ...
+  installieren", im Kopf des Menüs "v2.93 → 2.94", und
   im Fenster erscheint oben eine Hinweisleiste mit "Jetzt aktualisieren",
   "Release-Seite" und "Später".
   Installieren: Das Programm lädt die ZIP-Datei, beendet sich (die Monitore
@@ -499,10 +532,13 @@ WAS IST NEU
   Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert,
   dort öffnet sich stattdessen die Release-Seite.
   Info-Fenster > Updates: Stand mit Datum der letzten Prüfung, Knopf
-  "Jetzt prüfen" (bei neuer Version "Aktualisieren"), Schalter
-  "Automatisch prüfen" und "Automatisch aktualisieren" (gespeichert in
-  Configurations\Update.ini). Ist eine Prüfung nicht möglich, steht dort
-  eine kurze Meldung; ein Klick auf "Details" zeigt den genauen Text.
+  "Jetzt prüfen" (bei neuer Version "Aktualisieren"). Ist "Automatisch
+  prüfen" aus, steht dort "Automatische Prüfung aus" (Datum der letzten
+  Prüfung im Tooltip). Ist eine Prüfung nicht möglich, steht dort eine
+  kurze Meldung; ein Klick auf "Details" zeigt den genauen Text.
+  Die Schalter "Automatisch prüfen" und "Automatisch aktualisieren" stehen
+  ab 2.93 auf der Seite "Allgemein" > Updates (gespeichert in
+  Configurations\Update.ini, nur auf diesem PC).
 - Automatisch aktualisieren (Standard: aus, nur zusammen mit "Automatisch
   prüfen"): Findet die automatische Prüfung eine neue Version, wird sie
   ohne Rückfrage installiert. Monitor Dimmer wartet dafür, bis nichts zu

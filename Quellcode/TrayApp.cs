@@ -134,8 +134,11 @@ namespace MonitorDimmer
                 MenuHelper.KeepOnScreen(_tray.ContextMenuStrip); // nicht auf den Nachbarbildschirm ragen
                 MenuHelper.RoundCorners(_tray.ContextMenuStrip);
             };
-            // Doppelklick auf das Symbol im Infobereich: Fenster mit der Spieleliste öffnen (ist es schon offen: nach vorn holen)
+            // Klick und Doppelklick auf das Symbol im Infobereich = „Einstellungen …“ (ist das Fenster offen: nach vorn holen),
+            // Rechtsklick = Menü; Schalter lassen das Menü offen (globale Vorgabe Tray-Menüs)
+            _tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowMainWindow(); };
             _tray.MouseDoubleClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowMainWindow(); };
+            ModernMenuBuilder.KeepOpenForToggles(_tray.ContextMenuStrip);
             BuildMenu();
             _tray.Visible = true;
 
@@ -180,7 +183,7 @@ namespace MonitorDimmer
                 if (result != null && result.StartsWith("OK"))
                 {
                     Log.Info("Update auf Version {0} installiert.", result.Substring(2).Trim());
-                    ShowBalloon(Texte.Get(TextId.UpdateInstalled, result.Substring(2).Trim()));
+                    ShowBalloon(Texte.Get(TextId.UpdateInstalled, Ui.ShortVersion(result.Substring(2).Trim())));
                 }
                 else if (result != null && result.StartsWith("ZURUECK"))
                 {
@@ -752,38 +755,40 @@ namespace MonitorDimmer
             menu.Padding = new Padding(0, (int)(4 * _menuScale), 0, 0); // unten über MenuSpacer (Padding.Bottom wird ignoriert)
             MenuHelper.NoLegacyShadow(menu);
 
+            // Aufbau für alle Programme gleich (globale Vorgabe „Tray-Menüs › Einheitlicher Aufbau“, Referenz Wake on LAN):
+            // Kopf | Einstellungen … | Funktionen (Modus, Spiel, erneut anwenden) | Mit Windows starten | Update, Info, Beenden
+
             // ---------- Kopf ----------
             Image appIcon = null;
             try { using (var ico = new Icon(Icon.ExtractAssociatedIcon(Application.ExecutablePath), 64, 64)) appIcon = ico.ToBitmap(); } catch { }
+            bool newVersion = _available != null && !_installing && !Demo.Active;
+            string version = "v" + Ui.DisplayVersion;
             var header = new MenuHeader(_theme, _menuScale, appIcon)
             {
                 Title = _config.ProductName,
                 Badge = Autostart.IsElevated && !Demo.Active ? "ADMIN" : null,
                 Status = StatusText(),
-                Version = "v" + typeof(TrayApp).Assembly.GetName().Version
+                // neue Version auch im Kopf: "v2.93 → 2.94" in Akzentfarbe
+                Version = newVersion ? version + " \u2192 " + Ui.ShortVersion(_available.Version) : version,
+                VersionHighlight = newVersion
             };
-            bool dimmed = (_current != null && !_current.IsUndimmed) || ScheduleDimmed;
-            header.StatusColor = dimmed ? _theme.Accent
-                : _enforced != null ? Color.FromArgb(150, 150, 150)
-                : Color.FromArgb(34, 160, 80);
+            // Statusfarben (für alle Programme gleich): grün = Automatik läuft, grau = Profil fest bzw. pausiert,
+            // orange = nicht bestätigte Aktionen mit Adminrechten (laufen nicht)
+            bool attention = !Demo.Active && ActionSeal.Active && !ActionSeal.Valid && ActionSeal.HasAdminActions(_config);
+            header.StatusColor = attention ? MenuHeader.StatusAttention
+                : _enforced != null ? MenuHeader.StatusOff
+                : MenuHeader.StatusActive;
             header.Size = header.GetPreferredSize(Size.Empty);
             menu.Items.Add(header);
             menu.Items.Add(new ToolStripSeparator());
 
-            // ---------- Neue Version (wie die Hinweisleiste bei Fensterpositionen) ----------
-            if (_available != null)
-            {
-                // oben im Menü fett (globale Vorgabe); im Projektordner bzw. ohne ZIP öffnet der Eintrag die Release-Seite
-                bool canInstall = Updater.CanInstall(_available) || Updater.RepairPending;
-                var install = Item(_installing ? Texte.Get(TextId.UpdateLoading) : Texte.Get(TextId.UpdateInstallMenu, _available.Version), MenuHelper.Download,
-                    canInstall ? (Action)InstallUpdate : OpenReleasePage);
-                install.Font = new Font(menu.Font, FontStyle.Bold);
-                install.Enabled = !_installing;
-                menu.Items.Add(install);
-                menu.Items.Add(new ToolStripSeparator());
-            }
+            // ---------- Einstellungen (Programm ohne eigenes Hauptfenster: das Fenster ist das Einstellungsfenster) ----------
+            var settings = Item(Texte.Get(TextId.SettingsEllipsis), MenuHelper.Settings, ShowMainWindow);
+            settings.Font = new Font(menu.Font, FontStyle.Bold);
+            menu.Items.Add(settings);
+            menu.Items.Add(new ToolStripSeparator());
 
-            // ---------- Modus ----------
+            // ---------- Funktionen: Modus ----------
             menu.Items.Add(Section(Texte.Get(TextId.Mode)));
             var auto = Item(Texte.Get(TextId.AutomaticMode), MenuHelper.Auto, () => Enforce(null));
             auto.Checked = _enforced == null;
@@ -803,7 +808,7 @@ namespace MonitorDimmer
             }
             menu.Items.Add(new ToolStripSeparator());
 
-            // ---------- Spiel ----------
+            // ---------- Funktionen: Spiel ----------
             var c = _lastCandidate;
             if (c != null && c.FullPath != null)
             {
@@ -834,47 +839,37 @@ namespace MonitorDimmer
             menu.Items.Add(reapply);
             menu.Items.Add(new ToolStripSeparator());
 
-            // ---------- Fenster ----------
-            var mon = Item(Texte.Get(TextId.ShowMonitorsMenu), MenuHelper.Monitor, ShowMonitors);
-            mon.ShortcutKeyDisplayString = HotkeyText("ShowMonitors", null);
-            menu.Items.Add(mon);
-            var games = Item(Texte.Get(TextId.EditGameListMenu), MenuHelper.Game, ShowGameList);
-            games.ShortcutKeyDisplayString = HotkeyText("ShowGameList", null);
-            menu.Items.Add(games);
-            menu.Items.Add(Item(Texte.Get(TextId.ActionsMenu), MenuHelper.Actions, ShowActions));
-            menu.Items.Add(Item(Texte.Get(TextId.ScheduleMenu), MenuHelper.Clock, ShowSchedule));
-            menu.Items.Add(Item(Texte.Get(TextId.HotkeysMenu), MenuHelper.Keyboard, ShowHotkeys));
-            menu.Items.Add(new ToolStripSeparator());
-
-            // ---------- Einstellungen ----------
-            var settings = Item(Texte.Get(TextId.Settings), MenuHelper.Settings, null);
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.EditConfig), MenuHelper.Document, () => OpenFile(_configPath, true)));
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.ReloadConfigMenu), MenuHelper.Sync, () => ReloadConfig(false)));
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenBackups), MenuHelper.History, OpenBackups));
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenLog), MenuHelper.Log, () => OpenFile(Log.FilePath, true)));
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenProgramFolder), MenuHelper.Folder, () => OpenFile(_baseDir, false)));
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.OpenDataFolder), MenuHelper.Folder, () => OpenFile(_dataDir, false)));
-            settings.DropDownItems.Add(Item(Texte.Get(TextId.About), MenuHelper.Info, ShowInfo));
-            settings.DropDownItems.Add(new ToolStripSeparator());
-            bool autoOn = Autostart.IsEnabled();
-            var autostart = Item(Texte.Get(TextId.StartWithWindows), MenuHelper.Startup, () => ToggleAutostart(autoOn));
+            // ---------- Programm-Schalter (Menü bleibt beim Umschalten offen) ----------
+            bool autoOn = Demo.Active || Autostart.IsEnabled(); // Screenshots: an
+            GlyphMenuItem autostart = null;
+            autostart = Item(Texte.Get(TextId.StartWithWindows), MenuHelper.Startup, () => ToggleAutostart(autoOn, on =>
+            {
+                autoOn = on;
+                if (autostart.IsDisposed) return;
+                autostart.ToggleOn = on; // Menü ist noch offen: Schalter sofort neu zeichnen
+                autostart.ToolTipText = on ? Texte.Get(TextId.AutostartOnTip) : Texte.Get(TextId.AutostartOffTip);
+                autostart.Invalidate();
+            }));
             autostart.IsToggle = true;
             autostart.ToggleOn = autoOn;
             autostart.ToolTipText = autoOn ? Texte.Get(TextId.AutostartOnTip) : Texte.Get(TextId.AutostartOffTip);
             // Platz rechts für den Schalter: Windows reserviert die Breite des "Tastenkürzel"-Texts
             autostart.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007";
-            settings.DropDownItems.Add(autostart);
-            var smooth = Item(Texte.Get(TextId.SmoothTransition), MenuHelper.Brightness, ToggleSmooth);
-            smooth.IsToggle = true;
-            smooth.ToggleOn = _config.SmoothTransition;
-            smooth.ToolTipText = Texte.Get(TextId.SmoothTransitionTip);
-            smooth.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007";
-            settings.DropDownItems.Add(smooth);
-            settings.DropDownItems.Add(LanguageMenu(Item, StyleDropDown));
-            StyleDropDown(settings);
-            menu.Items.Add(settings);
+            menu.Items.Add(autostart);
             menu.Items.Add(new ToolStripSeparator());
 
+            // ---------- Update (fett, nur bei neuer Version), Info, Beenden ----------
+            if (_available != null)
+            {
+                // im Projektordner bzw. ohne ZIP öffnet der Eintrag die Release-Seite
+                bool canInstall = Updater.CanInstall(_available) || Updater.RepairPending;
+                var install = Item(_installing ? Texte.Get(TextId.UpdateLoading) : Texte.Get(TextId.UpdateInstallMenu, Ui.ShortVersion(_available.Version)), MenuHelper.Download,
+                    canInstall ? (Action)InstallUpdate : OpenReleasePage);
+                install.Font = new Font(menu.Font, FontStyle.Bold);
+                install.Enabled = !_installing;
+                menu.Items.Add(install);
+            }
+            menu.Items.Add(Item(Texte.Get(TextId.About), MenuHelper.Info, ShowInfo));
             menu.Items.Add(Item(Texte.Get(TextId.Exit), MenuHelper.Power, Quit));
             MenuHelper.AddBottomSpacer(menu, _menuScale);
         }
@@ -907,7 +902,10 @@ namespace MonitorDimmer
         }
 
         /// <summary>Autostart umschalten, im Hintergrund (die Adminabfrage von Windows blockiert sonst das Programm).</summary>
-        private void ToggleAutostart(bool currentlyOn)
+        private void ToggleAutostart(bool currentlyOn) { ToggleAutostart(currentlyOn, null); }
+
+        /// <param name="done">nach dem Umschalten mit dem neuen Zustand (z. B. Schalter im offenen Menü neu zeichnen)</param>
+        private void ToggleAutostart(bool currentlyOn, Action<bool> done)
         {
             string exe = Application.ExecutablePath;
             if (!currentlyOn)
@@ -934,6 +932,7 @@ namespace MonitorDimmer
                 int r = t.Exception != null ? -1 : t.Result;
                 if (r < 0) ShowBalloon(Texte.Get(TextId.AutostartFailed), ToolTipIcon.Warning);
                 else ShowBalloon(r == 1 ? Texte.Get(TextId.AutostartEnabled) : Texte.Get(TextId.AutostartDisabled));
+                if (done != null) done(r < 0 ? currentlyOn : r == 1);
             }, ui);
         }
 
@@ -977,7 +976,7 @@ namespace MonitorDimmer
         // ================================================================== Hauptfenster mit Navigation
 
         private MainWindow _main;
-        private PageDef _pageMonitors, _pageGames, _pageHotkeys, _pageActions, _pageSchedule;
+        private PageDef _pageMonitors, _pageGames, _pageHotkeys, _pageActions, _pageSchedule, _pageGeneral;
 
         /// <summary>Seiten des Hauptfensters (ein Fenster statt einzelner Fenster, wie Wake on LAN).</summary>
         private void CreatePages()
@@ -1034,6 +1033,32 @@ namespace MonitorDimmer
                 Create = () => new ScheduleForm(_config, icon()),
                 Save = f => SaveSchedule(((ScheduleForm)f).Result)
             };
+            // Einstellungen des Programms (Sprache, Start, Dimmen, Fenster, Updates, Sichern); Schalter erst mit „Speichern“
+            _pageGeneral = new PageDef
+            {
+                Text = Texte.Get(TextId.PageGeneral), Glyph = MenuHelper.Settings,
+                Create = () => new SettingsForm(new SettingsValues
+                {
+                    Language = Texte.ParseLanguage(_config.Language),
+                    Autostart = Demo.Active || Autostart.IsEnabled(),
+                    Smooth = _config.SmoothTransition,
+                    UpdateCheck = Updater.Auto,
+                    UpdateAutoInstall = Updater.AutoInstall
+                }, icon())
+                {
+                    OpenBackups = OpenBackups,
+                    OpenDataFolder = () => OpenFile(_dataDir, false),
+                    ResetSize = () => { if (_main != null && !_main.IsDisposed) _main.ResetSize(); }
+                },
+                Save = f => SaveGeneral((SettingsForm)f)
+            };
+        }
+
+        /// <summary>Alle Seiten in der Reihenfolge der Navigation.</summary>
+        private List<PageDef> AllPages()
+        {
+            if (_pageMonitors == null) CreatePages();
+            return new List<PageDef> { _pageMonitors, _pageGames, _pageActions, _pageSchedule, _pageHotkeys, _pageGeneral };
         }
 
         /// <summary>Beenden über das Menü bzw. die Navigation: bei ungespeicherten Änderungen im Fenster erst nachfragen.</summary>
@@ -1048,7 +1073,7 @@ namespace MonitorDimmer
             if (_pageMonitors == null) CreatePages();
             if (_main == null || _main.IsDisposed)
             {
-                _main = new MainWindow(new List<PageDef> { _pageMonitors, _pageGames, _pageActions, _pageSchedule, _pageHotkeys },
+                _main = new MainWindow(AllPages(),
                     Icon.ExtractAssociatedIcon(Application.ExecutablePath),
                     ShowSettingsMenu,
                     () => _sync.Post(_ => Quit(), null)); // "Beenden" erst nach dem Klick ausführen
@@ -1065,7 +1090,8 @@ namespace MonitorDimmer
         private void ShowSchedule() { Pages(); OpenPage(_pageSchedule); }
         /// <summary>
         /// "Extras" unten in der Navigation des Fensters (reines Einstellungsfenster, globale Vorgabe „Navigation links“):
-        /// Info, Anleitung, Protokoll, Sicherungen, dazu Konfiguration, Ordner und die Schalter; Menü rechts über dem Knopf.
+        /// Info, Anleitung, Protokoll, Sicherungen, dazu Konfiguration und Ordner; Menü rechts über dem Knopf. Die Schalter
+        /// (Mit Windows starten, Sanft überblenden, Sprache, Updates) stehen seit 2.93 auf der Seite „Allgemein“.
         /// </summary>
         private void ShowSettingsMenu(Control anchor)
         {
@@ -1080,19 +1106,6 @@ namespace MonitorDimmer
             menu.Items.Add(mb.Item(Texte.Get(TextId.ReloadConfigMenu), MenuHelper.Sync, () => ReloadConfig(false)));
             menu.Items.Add(mb.Item(Texte.Get(TextId.OpenProgramFolder), MenuHelper.Folder, () => OpenFile(_baseDir, false)));
             menu.Items.Add(mb.Item(Texte.Get(TextId.OpenDataFolder), MenuHelper.Folder, () => OpenFile(_dataDir, false)));
-            menu.Items.Add(new ToolStripSeparator());
-            bool autoOn = Autostart.IsEnabled();
-            var autostart = mb.Item(Texte.Get(TextId.StartWithWindows), MenuHelper.Startup, () => ToggleAutostart(autoOn));
-            autostart.IsToggle = true;
-            autostart.ToggleOn = autoOn;
-            autostart.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007"; // Platz für den Schalter
-            menu.Items.Add(autostart);
-            var smooth = mb.Item(Texte.Get(TextId.SmoothTransition), MenuHelper.Brightness, ToggleSmooth);
-            smooth.IsToggle = true;
-            smooth.ToggleOn = _config.SmoothTransition;
-            smooth.ShortcutKeyDisplayString = "\u2007\u2007\u2007\u2007\u2007\u2007";
-            menu.Items.Add(smooth);
-            menu.Items.Add(LanguageMenu(mb.Item, mb.StyleDropDown));
             menu.Closed += (s, e) =>
             {
                 var w = anchor.FindForm() as MainWindow;
@@ -1180,85 +1193,62 @@ namespace MonitorDimmer
         }
 
         /// <summary>
-        /// Untermenü „Sprache“ (Automatisch / Deutsch / English) für das Tray-Menü und „Extras“ im Fenster; die Wahl gilt
-        /// sofort (einzelner Schalter im Menü, globale Vorgabe „Sprachen“).
+        /// Seite „Allgemein“ speichern (Speichern im Fenster, globale Vorgabe „Einstellungsseiten“): Sprache, Sanft überblenden,
+        /// Update-Schalter; „Mit Windows starten“ nur, wenn es auf der Seite umgeschaltet wurde (das Tray-Menü schaltet es sofort,
+        /// ein späteres Speichern darf das nicht überschreiben). Rückgabe null = gespeichert, sonst die Fehlermeldung.
         /// </summary>
-        private GlyphMenuItem LanguageMenu(Func<string, char, Action, GlyphMenuItem> item, Action<ToolStripMenuItem> style)
+        private string SaveGeneral(SettingsForm f)
         {
-            var selected = Texte.ParseLanguage(_config.Language);
-            var lang = item(Texte.Get(TextId.Language), MenuHelper.Language, null);
-            foreach (var option in new[] { UiLanguage.Auto, UiLanguage.DE, UiLanguage.EN })
-            {
-                var o = option;
-                var it = item(Texte.LanguageName(o), '\0', () => _sync.Post(_ => SetLanguage(o), null)); // erst nach dem Schließen des Menüs
-                it.Checked = selected == o;
-                it.Radio = true;
-                lang.DropDownItems.Add(it);
-            }
-            style(lang);
-            return lang;
-        }
-
-        /// <summary>Sprache speichern und sofort anwenden; ein offenes Fenster baut sich in der neuen Sprache neu auf.</summary>
-        private void SetLanguage(UiLanguage selection)
-        {
-            if (Texte.ParseLanguage(_config.Language) == selection) return;
-            // ungespeicherte Änderungen im Fenster: erst nachfragen (Nein = Sprache bleibt, nichts geht verloren)
-            bool open = _main != null && !_main.IsDisposed;
-            int page = -1;
-            if (open && _main.Visible)
-            {
-                if (!_main.ConfirmDiscard()) return;
-                page = Array.IndexOf(new[] { _pageMonitors, _pageGames, _pageActions, _pageSchedule, _pageHotkeys }, _main.Current);
-            }
+            var v = f.Result;
+            bool languageChanged = Texte.ParseLanguage(_config.Language) != v.Language;
             _configWatcher.EnableRaisingEvents = false;
             try
             {
-                AppConfig.SetRootValue(_configPath, "Language", selection == UiLanguage.Auto ? "" : selection.ToString());
-                Log.Info("Sprache: {0}", selection);
+                if (languageChanged)
+                {
+                    AppConfig.SetRootValue(_configPath, "Language", v.Language == UiLanguage.Auto ? "" : v.Language.ToString());
+                    Log.Info("Sprache: {0}", v.Language);
+                }
+                if (_config.SmoothTransition != v.Smooth)
+                {
+                    AppConfig.SetRootValue(_configPath, "SmoothTransition", v.Smooth ? "true" : "false");
+                    Log.Info("Sanft überblenden: {0}", v.Smooth ? "an" : "aus");
+                }
                 ReloadConfig(true);
             }
             catch (Exception ex)
             {
                 Log.Error("Einstellung speichern: {0}", ex.Message);
-                ShowBalloon(Texte.Get(TextId.SettingSaveFailed) + "\r\n" + ex.Message, ToolTipIcon.Error);
-                return;
+                return Texte.Get(TextId.SettingSaveFailed) + " " + ex.Message;
             }
             finally
             {
                 _configWatcher.EnableRaisingEvents = true;
             }
-            UpdateTrayText();
-            // Fenster und Seiten neu anlegen (Beschriftungen in der neuen Sprache), dieselbe Seite wieder öffnen
-            if (open) { _main.ForceClose(); _main = null; }
-            _pageMonitors = null;
-            if (page >= 0)
+            // Update-Schalter sind PC-bezogen (nicht in der Konfiguration, nicht in Sicherungen)
+            if (Updater.Auto != v.UpdateCheck || Updater.AutoInstall != v.UpdateAutoInstall)
             {
-                CreatePages();
-                OpenPage(new[] { _pageMonitors, _pageGames, _pageActions, _pageSchedule, _pageHotkeys }[page]);
+                Updater.Auto = v.UpdateCheck;
+                Updater.AutoInstall = v.UpdateCheck && v.UpdateAutoInstall;
+                Log.Info("Automatisch prüfen: {0}, automatisch aktualisieren: {1}", Updater.Auto ? "an" : "aus", Updater.AutoInstall ? "an" : "aus");
+                if (Updater.AutoInstall) TryAutoUpdate(); // schon eine neue Version bekannt: gleich versuchen
             }
-        }
-
-        /// <summary>Einstellungen > Sanft überblenden: gilt sofort (einzelner Schalter im Menü).</summary>
-        private void ToggleSmooth()
-        {
-            bool on = !_config.SmoothTransition;
-            _configWatcher.EnableRaisingEvents = false;
-            try
+            if (v.AutostartChanged) ToggleAutostart(!v.Autostart);
+            if (languageChanged)
             {
-                AppConfig.SetRootValue(_configPath, "SmoothTransition", on ? "true" : "false");
-                Log.Info("Sanft überblenden: {0}", on ? "an" : "aus");
-                ReloadConfig(true);
+                UpdateTrayText();
+                // Fenster und Seiten in der neuen Sprache neu anlegen und die Seite „Allgemein“ wieder öffnen
+                // (erst nach dem Speichern aller Seiten, das Fenster schließt sonst mitten in SaveAll)
+                _sync.Post(_ =>
+                {
+                    if (_exiting) return;
+                    if (_main != null && !_main.IsDisposed) { _main.ForceClose(); _main = null; }
+                    _pageMonitors = null;
+                    CreatePages();
+                    OpenPage(_pageGeneral);
+                }, null);
             }
-            catch (Exception ex)
-            {
-                Log.Error("Einstellung speichern: {0}", ex.Message);
-                ShowBalloon(Texte.Get(TextId.SettingSaveFailed) + "\r\n" + ex.Message, ToolTipIcon.Error);
-            }
-            finally
-            {
-                _configWatcher.EnableRaisingEvents = true;
-            }
+            return null;
         }
 
         private string SaveActions(ActionsForm f)
@@ -1372,7 +1362,7 @@ namespace MonitorDimmer
             string when = last == DateTime.MinValue ? "" : Texte.Get(TextId.LastChecked, Texte.Date(last.ToLocalTime()));
             if (_available != null)
             {
-                var a = new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, _available.Version), when);
+                var a = new UpdateStatus(UpdateKind.Available, Texte.Get(TextId.VersionAvailable, Ui.ShortVersion(_available.Version)), when);
                 if (_available.Problem != null)
                 {
                     // nicht signiert bzw. Signatur ungültig: Kurzmeldung mit „Details“, installiert wird nicht
@@ -1438,7 +1428,7 @@ namespace MonitorDimmer
                             // Hinweis im Infobereich einmal je Version und Programmstart
                             _notifiedVersion = release.Version;
                             bool canInstall = Updater.CanInstall(release);
-                            ShowBalloon(Texte.Get(TextId.UpdateBarText, release.Version, AppInfo.Version) + "\r\n" +
+                            ShowBalloon(Texte.Get(TextId.UpdateBarText, Ui.ShortVersion(release.Version), Ui.DisplayVersion) + "\r\n" +
                                 (canInstall ? Texte.Get(TextId.ClickToUpdate) : Texte.Get(TextId.DownloadViaReleasePage)), ToolTipIcon.Info);
                             _balloonIsUpdate = canInstall;
                         }
@@ -1555,12 +1545,12 @@ namespace MonitorDimmer
                     OpenReleasePage();
                 return;
             }
-            if (MessageBox.Show(Texte.Get(TextId.UpdateConfirm, release.Version),
+            if (MessageBox.Show(Texte.Get(TextId.UpdateConfirm, Ui.ShortVersion(release.Version)),
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             _installing = true;
             Work.CloseGate(); // ab der Bestätigung keine neuen Aktionen
             Log.Info("Lade Version {0} ...", release.Version);
-            ShowBalloon(Texte.Get(TextId.LoadingVersion, release.Version));
+            ShowBalloon(Texte.Get(TextId.LoadingVersion, Ui.ShortVersion(release.Version)));
             var ui = System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext();
             bool tray = _main == null || _main.IsDisposed || !_main.Visible; // Fenster zu: danach nur im Infobereich starten
             System.Threading.Tasks.Task.Factory.StartNew(() => InstallWhenIdle(release, tray))

@@ -23,6 +23,7 @@ Neuentwicklung des Monitor Dimmer 1.3 aus dem Jahr 2017; dessen Konfigurationsfo
 | ![Zeitplan hell](Screenshots/zeitplan-hell.png) | ![Zeitplan dunkel](Screenshots/zeitplan-dunkel.png) |
 | ![Tastenkürzel hell](Screenshots/tastenkuerzel-hell.png) | ![Tastenkürzel dunkel](Screenshots/tastenkuerzel-dunkel.png) |
 | ![Monitore hell](Screenshots/monitore-hell.png) | ![Monitore dunkel](Screenshots/monitore-dunkel.png) |
+| ![Allgemein hell](Screenshots/allgemein-hell.png) | ![Allgemein dunkel](Screenshots/allgemein-dunkel.png) |
 | ![Info hell](Screenshots/info-hell.png) | ![Info dunkel](Screenshots/info-dunkel.png) |
 
 Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim Erstellen (`"Monitor Dimmer.exe" --screenshots`).
@@ -33,26 +34,26 @@ Die Screenshots zeigen erfundene Beispieldaten. Sie entstehen automatisch beim E
 - **Profile** – je Profil Helligkeit und Kontrast für jeden Monitor, z. B. „alle gedimmt“, „rechter Monitor heller“, „VR“
 - **Automatik** – erkennt das Spiel im Vordergrund; kurzes Alt+Tab oder Overlays dimmen nicht sofort wieder hoch (einstellbare Verzögerung)
 - **Zeitplan** – dimmt im Leerlauf zu festen Zeiten, z. B. abends von 20:00 bis 07:00 Uhr
-- **Sanftes Überblenden** – die Helligkeit wechselt in mehreren Schritten statt zu springen (abschaltbar unter Einstellungen)
+- **Sanftes Überblenden** – die Helligkeit wechselt in mehreren Schritten statt zu springen (abschaltbar auf der Seite „Allgemein“)
 - **Spieleliste** – Spiele je Profil mit Icon und Status, Suchfeld, Platzhalter `*` und `?`, Suche nach neuen und fehlenden Spielen, Spiel im Vordergrund per Menü oder Tastenkürzel hinzufügen
 - **Aktionen** – beim Aktivieren und Deaktivieren eines Profils: Programme beenden und wieder starten, Dienste stoppen und starten, Energiesparplan, Standard-Audiogerät, geplante Aufgaben, Befehle; Prüfung auf fehlende Programme
 - **Tastenkürzel** – global, frei belegbar (Pause, Automatik, Profil erzwingen, erneut anwenden …)
 - **Monitore** – grafische Übersicht mit Anordnung und aktuellen Werten; jeder Monitor behält seine Nummer, auch wenn Windows die Reihenfolge ändert oder ein Monitor fehlt; Hinweis, wenn ein Monitor nicht reagiert
-- **Ein Fenster** – Monitore, Spieleliste, Aktionen, Zeitplan und Tastenkürzel als Seiten mit Navigation (Doppelklick auf das Tray-Symbol); Speichern und Abbrechen gelten für alle Seiten gemeinsam, Rückfrage bei ungespeicherten Änderungen
+- **Ein Fenster** – Monitore, Spieleliste, Aktionen, Zeitplan, Tastenkürzel und Allgemein (Einstellungen) als Seiten mit Navigation (Klick auf das Tray-Symbol); Speichern und Abbrechen gelten für alle Seiten gemeinsam, Rückfrage bei ungespeicherten Änderungen; das Fenster merkt sich Größe und Bildschirm
 - **Sicherheit** – beim Beenden, Abmelden und nach Abstürzen werden die Monitore entdimmt; die Konfiguration wird vor jedem Speichern versioniert gesichert
 - **Autostart** – mit Adminrechten über die Aufgabenplanung, ohne UAC-Abfrage bei jeder Anmeldung; nur aus einem geschützten Ordner (z. B. unter „Programme“). Aktionen wie „Dienst beenden“ laufen mit Adminrechten nur, wenn sie in Monitor Dimmer gespeichert (bestätigt) wurden; Programme und Internetseiten öffnet Monitor Dimmer immer ohne Adminrechte
-- **Sprache** – Oberfläche, Meldungen und Anleitung auf Deutsch und Englisch; automatisch nach der Windows-Anzeigesprache oder fest unter Einstellungen > Sprache
-- **Updates** – sieht kurz nach jedem Start unter Releases nach einer neuen Version; Installation mit einem Klick im Tray-Menü (Konfiguration bleibt erhalten, abschaltbar im Info-Fenster). Installiert werden nur signierte Updates (`Monitor-Dimmer-<Version>.manifest` im Release)
+- **Sprache** – Oberfläche, Meldungen und Anleitung auf Deutsch und Englisch; automatisch nach der Windows-Anzeigesprache oder fest auf der Seite „Allgemein“ > Sprache
+- **Updates** – sieht kurz nach jedem Start unter Releases nach einer neuen Version; Installation mit einem Klick im Tray-Menü (Konfiguration bleibt erhalten, abschaltbar auf der Seite „Allgemein“). Installiert werden nur signierte Updates (`Monitor-Dimmer-<Version>.manifest` im Release)
 
 ## Installation
 
 1. Unter [Releases](../../releases) die neueste `Monitor-Dimmer-<Version>.zip` herunterladen.
 2. `Monitor Dimmer.exe` (und `Liesmich.txt`, `Readme.txt`) in einen eigenen Ordner entpacken, z. B. `C:\Program Files\Monitor Dimmer` (geschützter Ordner, nötig für den Autostart mit Adminrechten).
 3. Starten. Beim ersten Start warnt Windows möglicherweise („Der Computer wurde durch Windows geschützt“), weil die EXE nicht signiert ist: auf „Weitere Informationen“ und dann „Trotzdem ausführen“ klicken. Einstellungen und Protokoll legt das Programm unter `%LOCALAPPDATA%\Monitor Dimmer` an (`Configurations` und `TraceLogs`).
-4. Im Tray-Menü unter „Monitore anzeigen …“ prüfen, welche Nummer zu welchem Monitor gehört, und die Profile anpassen.
+4. Mit einem Klick auf das Tray-Symbol das Fenster öffnen und auf der Seite „Monitore“ prüfen, welche Nummer zu welchem Monitor gehört, und die Profile anpassen.
 
 Voraussetzungen: Windows 10 oder 11 (.NET Framework 4.5 oder neuer ist dort vorhanden) und Monitore, die DDC/CI unterstützen (meist im Monitormenü einschaltbar).
-Für Aktionen wie „Dienst beenden“ braucht das Programm Adminrechte (Autostart mit Adminrechten im Tray-Menü unter Einstellungen).
+Für Aktionen wie „Dienst beenden“ braucht das Programm Adminrechte (Autostart mit Adminrechten: „Mit Windows starten“ im Tray-Menü oder auf der Seite „Allgemein“).
 
 ## Selbst kompilieren
 

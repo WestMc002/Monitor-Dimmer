@@ -2498,7 +2498,7 @@ else { Start-Program $false }
         public Func<bool> CanInstall;
         public Action Install;
         public Action OpenPage;
-        /// <summary>„Automatisch aktualisieren“ (ohne diese Hooks fehlt die Zeile im Info-Fenster).</summary>
+        /// <summary>„Automatisch aktualisieren“ (seit 2.93 auf der Seite „Allgemein“, nicht mehr im Info-Fenster).</summary>
         public Func<bool> AutoInstall;
         public Action<bool> SetAutoInstall;
     }

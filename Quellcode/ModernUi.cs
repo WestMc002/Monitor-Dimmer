@@ -72,6 +72,19 @@ namespace MonitorDimmer
             get { return AppInfo.Version; }
         }
 
+        /// <summary>Angezeigte Version: nur Haupt.Neben (z. B. 2.93); die volle Nummer bleibt in der Dateiversion und im Tooltip des Info-Fensters.</summary>
+        public static string DisplayVersion
+        {
+            get { return ShortVersion(AppInfo.Version); }
+        }
+
+        /// <summary>"2.93.2026.1206" → "2.93"; kurze Nummern bleiben unverändert (Referenz Wake on LAN 1.114).</summary>
+        public static string ShortVersion(string version)
+        {
+            var parts = (version ?? "").Split('.');
+            return parts.Length > 2 ? parts[0] + "." + parts[1] : version ?? "";
+        }
+
         /// <summary>Großes Programm-Icon (aus Resources\MonitorDimmer.ico, sonst aus der exe).</summary>
         public static Image AppIcon(int size)
         {
@@ -150,7 +163,7 @@ namespace MonitorDimmer
 
                 // Versions-Plakette: 12 neben dem Namen, Höhe 21, Schrift 10,5 px, Innenabstand je 8,
                 // senkrecht mittig zum Namen, Text mittig; Klick öffnet das Info-Fenster
-                string v = "Version " + Ui.Version;
+                string v = "Version " + Ui.DisplayVersion;
                 var vs = TextRenderer.MeasureText(g, v, fPill, Size.Empty, flags);
                 int ph = (int)Math.Round(21 * k), pw = vs.Width + (int)Math.Round(16 * k);
                 var r = new Rectangle(tx + ts.Width + (int)Math.Round(12 * k), top + (ts.Height - ph) / 2, pw, ph);
@@ -258,6 +271,10 @@ namespace MonitorDimmer
         public char Glyph;
         /// <summary>Feste Höhe in Einheiten (Standard 40, kleine Knöpfe 30).</summary>
         public int HeightUnits = 40;
+        /// <summary>Auswahlfeld im Windows-11-Stil: Text links, Chevron (E70D) rechts (Referenz Wake on LAN, ModernButton.DropDown).</summary>
+        public bool Chevron;
+        /// <summary>Mindestbreite in Einheiten (0 = nach dem Text).</summary>
+        public int MinWidthUnits;
 
         public ModernButton(string text, char glyph, bool primary, float scale)
         {
@@ -279,7 +296,8 @@ namespace MonitorDimmer
         {
             int tw = TextRenderer.MeasureText(Text, Font).Width;
             int icon = Glyph == '\0' ? 0 : (int)((string.IsNullOrEmpty(Text) ? 16 : 26) * k);
-            Size = new Size(tw + icon + (int)(36 * k), (int)(HeightUnits * k));
+            int w = tw + icon + (int)((Chevron ? 56 : 36) * k);
+            Size = new Size(Math.Max(w, (int)(MinWidthUnits * k)), (int)(HeightUnits * k));
         }
 
         protected override void OnTextChanged(EventArgs e)
@@ -321,7 +339,17 @@ namespace MonitorDimmer
 
             int tw = TextRenderer.MeasureText(Text, Font).Width;
             int icon = Glyph == '\0' ? 0 : (int)((string.IsNullOrEmpty(Text) ? 16 : 26) * k);
-            int x = (Width - tw - icon) / 2;
+            int x = Chevron ? (int)(12 * k) : (Width - tw - icon) / 2;
+            if (Chevron)
+            {
+                int cs = (int)(12 * k);
+                var chev = MenuHelper.Glyph('\uE70D', Enabled ? Ui.Muted : Ui.Disabled, cs);
+                if (chev != null)
+                {
+                    g.DrawImage(chev, Width - (int)(12 * k) - cs, (Height - cs) / 2, cs, cs);
+                    chev.Dispose();
+                }
+            }
             if (Glyph != '\0')
             {
                 int gs = (int)(16 * k);
@@ -680,15 +708,18 @@ namespace MonitorDimmer
                 Size = new Size(W, S(36))
             });
             y += S(38);
-            Controls.Add(new Label
+            // angezeigt wird nur Haupt.Neben, die volle Nummer mit Datum steht im Tooltip (globale Vorgabe „Kurze Versionsnummer“)
+            var versionLabel = new Label
             {
-                Text = "Version " + Ui.Version,
+                Text = "Version " + Ui.DisplayVersion,
                 Font = new Font("Segoe UI", 10.5f),
                 ForeColor = Ui.PillText,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Location = new Point(0, y),
                 Size = new Size(W, S(26))
-            });
+            };
+            Controls.Add(versionLabel);
+            new ModernToolTip().SetToolTip(versionLabel, Texte.Get(TextId.FullVersionTip, Ui.Version));
             y += S(40);
 
             // ---------- Karte mit Eckdaten ----------
@@ -698,14 +729,12 @@ namespace MonitorDimmer
             {
                 Status = () => new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), today),
                 Auto = () => true,
-                SetAuto = on => { },
                 CheckNow = () => System.Threading.Tasks.Task.FromResult(new UpdateStatus(UpdateKind.Current, Texte.Get(TextId.UpToDate), today)),
-                CanInstall = () => false,
-                AutoInstall = () => false,
-                SetAutoInstall = on => { }
+                CanInstall = () => false
             } : Updates;
-            // Karte: vier Zeilen à 26 + Rand, dazu „Updates“ (49), „Automatisch prüfen“ (32), „Automatisch aktualisieren“ (32)
-            var card = new CardPanel(k) { Location = new Point(S(24), y), Size = new Size(W - S(48), S(140) + (updates != null ? S(49) + S(32) + (updates.AutoInstall != null ? S(32) : 0) : 0)) };
+            // Karte: vier Zeilen à 26 + Rand, dazu „Updates“ (49); „Automatisch prüfen“ und „Automatisch aktualisieren“ stehen
+            // seit 2.93 nur noch in den Einstellungen (Seite „Allgemein“, Karte „Updates“; globale Vorgabe vom 03.12.2026)
+            var card = new CardPanel(k) { Location = new Point(S(24), y), Size = new Size(W - S(48), S(140) + (updates != null ? S(49) : 0)) };
             _card = card;
             var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Ui.Card };
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(118)));
@@ -804,17 +833,14 @@ namespace MonitorDimmer
         /// <summary>
         /// Zeile „Updates“ nach globaler Vorgabe (Referenz: Dock Pilot): Raster wie die Zeilen darüber, Symbol und Überschrift,
         /// darunter eine kurze zweite Zeile (bei Fehlern mit aufklappbaren „Details“), Knopf rechts neben beiden Zeilen;
-        /// zwei Zeilenabstände tiefer „Automatisch prüfen“ mit Schalter.
+        /// die Karte endet nach dieser Zeile (die beiden Schalter stehen in den Einstellungen).
         /// </summary>
         private void AddUpdateRows(TableLayoutPanel t, UpdateHooks updates)
         {
             int row = t.RowCount;
-            bool withInstall = updates.AutoInstall != null;
-            t.RowCount = row + (withInstall ? 3 : 2);
+            t.RowCount = row + 1;
             var rowStyle = new RowStyle(SizeType.Absolute, S(49)); // uy … uy + S(49): Überschrift, zweite Zeile, ggf. Details
             t.RowStyles.Add(rowStyle);
-            t.RowStyles.Add(new RowStyle(SizeType.Absolute, S(32)));
-            if (withInstall) t.RowStyles.Add(new RowStyle(SizeType.Absolute, S(32)));
             t.Controls.Add(new Label
             {
                 Text = Texte.Get(TextId.Updates),
@@ -912,7 +938,7 @@ namespace MonitorDimmer
                 box.Visible = open;
                 int d = want - boxHeight;
                 boxHeight = want;
-                rowStyle.Height = S(49) + boxHeight; // „Automatisch prüfen“ rückt mit
+                rowStyle.Height = S(49) + boxHeight; // die Karte wächst mit
                 GrowCard(d);
                 layout();
             };
@@ -931,8 +957,11 @@ namespace MonitorDimmer
                 title.Text = st.Title;
                 title.ForeColor = st.Kind == UpdateKind.Available ? Ui.AccentText : st.Kind == UpdateKind.Checking ? Ui.Muted : Ui.Text;
                 tip.SetToolTip(title, st.Title);
-                detail.Text = st.Detail;
-                tip.SetToolTip(detail, st.Detail);
+                // automatische Prüfung aus: statt „Zuletzt geprüft …“ der Hinweis, warum nichts gefunden wird (Datum im Tooltip)
+                bool autoOff = updates.Auto != null && !updates.Auto()
+                    && (st.Kind == UpdateKind.Current || st.Kind == UpdateKind.Unknown && string.IsNullOrEmpty(st.Detail));
+                detail.Text = autoOff ? Texte.Get(TextId.AutoCheckOff) : st.Detail;
+                tip.SetToolTip(detail, autoOff && !string.IsNullOrEmpty(st.Detail) ? st.Detail : detail.Text);
                 moreText = st.More ?? "";
                 more.Visible = moreText.Length > 0;
                 bool available = st.Kind == UpdateKind.Available;
@@ -961,56 +990,6 @@ namespace MonitorDimmer
             page.Click += (s, e) => { if (updates.OpenPage != null) updates.OpenPage(); };
             t.Controls.Add(cell, 1, row);
             show(updates.Status());
-
-            // Automatisch prüfen: Text bündig mit den Werten darüber, Schalter rechts
-            var autoCell = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Card, Margin = new Padding(3, 0, 3, 0) };
-            var auto = new ModernCheck("", k) { Checked = updates.Auto(), BackColor = Ui.Card, Dock = DockStyle.Right, Width = S(46) };
-            var autoText = new Label
-            {
-                Text = Texte.Get(TextId.AutoCheck),
-                ForeColor = Ui.Text,
-                BackColor = Ui.Card,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                Cursor = Cursors.Hand
-            };
-            autoText.Click += (s, e) => auto.Checked = !auto.Checked;
-            auto.CheckedChanged += (s, e) => updates.SetAuto(auto.Checked);
-            autoCell.Controls.Add(autoText);
-            autoCell.Controls.Add(auto);
-            t.Controls.Add(autoCell, 1, row + 1);
-
-            // Automatisch aktualisieren: direkt darunter, nur bedienbar, wenn „Automatisch prüfen“ an ist
-            if (!withInstall) return;
-            var instCell = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Card, Margin = new Padding(3, 0, 3, 0) };
-            var inst = new ModernCheck("", k) { Checked = updates.AutoInstall(), BackColor = Ui.Card, Dock = DockStyle.Right, Width = S(46) };
-            var instText = new Label
-            {
-                Text = Texte.Get(TextId.AutoUpdate),
-                ForeColor = Ui.Text,
-                BackColor = Ui.Card,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                Cursor = Cursors.Hand
-            };
-            string instTip = Texte.Get(TextId.AutoUpdateTip);
-            tip.SetToolTip(inst, instTip);
-            tip.SetToolTip(instText, instTip);
-            instText.Click += (s, e) => { if (inst.Enabled) inst.Checked = !inst.Checked; };
-            inst.CheckedChanged += (s, e) => { if (updates.SetAutoInstall != null) updates.SetAutoInstall(inst.Checked); };
-            Action sync = () =>
-            {
-                inst.Enabled = auto.Checked;
-                instText.ForeColor = auto.Checked ? Ui.Text : Ui.Disabled;
-                instText.Cursor = auto.Checked ? Cursors.Hand : Cursors.Default;
-            };
-            auto.CheckedChanged += (s, e) => sync();
-            sync();
-            instCell.Controls.Add(instText);
-            instCell.Controls.Add(inst);
-            t.Controls.Add(instCell, 1, row + 2);
         }
 
         private void AddRow(TableLayoutPanel t, ToolTip tip, string name, string value)

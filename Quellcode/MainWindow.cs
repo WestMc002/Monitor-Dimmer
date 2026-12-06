@@ -197,9 +197,125 @@ namespace MonitorDimmer
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
             ClientSize = new Size(Math.Min(S(230 + 1120), area.Width - S(24)), Math.Min(S(820), area.Height - S(24)));
             MinimumSize = new Size(Math.Min(S(230 + 860), area.Width), Math.Min(S(600), area.Height));
-            WindowPlacement.Center(this);
+            _defaultSize = Size;
+            RestorePlacement();
             Theme.Apply(this);
             ApplyNav();
+
+            // Fenstergröße 1 s nach dem Ende einer Größenänderung oder Verschiebung merken
+            _placeTimer.Tick += (s, e) => { _placeTimer.Stop(); SavePlacement(); };
+            Resize += (s, e) => SchedulePlacement();
+            Move += (s, e) => SchedulePlacement();
+        }
+
+        // ---------- Fenstergröße und Bildschirm (globale Vorgabe „Fenstergröße und -position“, Referenz Wake on LAN 1.113) ----------
+        // Start immer mittig auf dem Bildschirm vom letzten Schließen (nur der Gerätename wird gespeichert), sonst auf dem
+        // Bildschirm mit dem Mauszeiger. Größe (ohne Hinweisleiste, skalierungsunabhängig) und „maximiert“ werden gemerkt.
+        // Nur lokal in Fenster.ini (nicht in der Konfiguration, nicht in Sicherungen); der Screenshot-Modus ignoriert sie.
+
+        /// <summary>Höhere Layout-Version verwirft eine gespeicherte Größe einmal (bei größeren Umbauten erhöhen).</summary>
+        private const int LayoutVersion = 1;
+        private readonly Size _defaultSize;
+        private readonly Timer _placeTimer = new Timer { Interval = 1000 };
+        private bool _placementReady; // erst nach dem Anzeigen speichern (nicht schon die Startwerte)
+        private int _barGrow;          // um so viel ist das Fenster für die Hinweisleiste gewachsen
+
+        private void RestorePlacement()
+        {
+            var ini = Demo.Active ? new Dictionary<string, string>() : ReadIni();
+            string v;
+            Screen screen = null;
+            if (ini.TryGetValue("screen", out v))
+                foreach (var sc in Screen.AllScreens)
+                    if (string.Equals(sc.DeviceName, v, StringComparison.OrdinalIgnoreCase)) screen = sc;
+            if (screen == null) screen = Screen.FromPoint(Cursor.Position);
+            var area = screen.WorkingArea;
+            int layout, w, h;
+            var size = _defaultSize;
+            if (ini.TryGetValue("layout", out v) && int.TryParse(v, out layout) && layout == LayoutVersion
+                && ini.TryGetValue("width", out v) && int.TryParse(v, out w) && ini.TryGetValue("height", out v) && int.TryParse(v, out h))
+                size = new Size(S(w), S(h));
+            // immer auf Arbeitsbereich und Mindestgröße begrenzen
+            size = new Size(Math.Max(MinimumSize.Width, Math.Min(size.Width, area.Width)), Math.Max(MinimumSize.Height, Math.Min(size.Height, area.Height)));
+            Size = size;
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+            if (ini.TryGetValue("maximized", out v) && v.Equals("true", StringComparison.OrdinalIgnoreCase)) WindowState = FormWindowState.Maximized;
+        }
+
+        private void SchedulePlacement()
+        {
+            if (!_placementReady || !Visible || WindowState == FormWindowState.Minimized) return;
+            _placeTimer.Stop();
+            _placeTimer.Start();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            _placementReady = true;
+        }
+
+        /// <summary>Größe, „maximiert“ und Bildschirm speichern (nicht im Screenshot-Modus, nicht minimiert).</summary>
+        public void SavePlacement()
+        {
+            _placeTimer.Stop();
+            if (Demo.Active || !_placementReady || !IsHandleCreated || WindowState == FormWindowState.Minimized) return;
+            bool max = WindowState == FormWindowState.Maximized;
+            var size = max ? RestoreBounds.Size : Size;
+            if (!max && _barGrow > 0) size.Height -= _barGrow; // ohne Hinweisleiste
+            var ini = ReadIni();
+            ini["layout"] = LayoutVersion.ToString();
+            ini["width"] = ((int)Math.Round(size.Width / k)).ToString();
+            ini["height"] = ((int)Math.Round(size.Height / k)).ToString();
+            ini["maximized"] = max ? "true" : "false";
+            ini["screen"] = Screen.FromControl(this).DeviceName;
+            WriteIni(ini);
+        }
+
+        /// <summary>Einstellungen › Fenster › „Standardgröße wiederherstellen“: Standardgröße, mittig auf dem aktuellen Bildschirm.</summary>
+        public void ResetSize()
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            WindowState = FormWindowState.Normal;
+            int grow = _updateHost.Visible ? _updateHost.Height : 0;
+            var size = new Size(Math.Min(_defaultSize.Width, area.Width), Math.Min(_defaultSize.Height + grow, area.Height));
+            _barGrow = Math.Max(0, size.Height - _defaultSize.Height);
+            Size = size;
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
+            SavePlacement();
+            ShowMessage(Texte.Get(TextId.DefaultSizeDone), true);
+        }
+
+        private static Dictionary<string, string> ReadIni()
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string[] lines = System.IO.File.Exists(WindowSettings)
+                    ? SafeIo.ReadLines(WindowSettings, SafeIo.SmallFile, System.Text.Encoding.UTF8) : null;
+                if (lines != null)
+                    foreach (var line in lines)
+                    {
+                        string t = line.Trim();
+                        int eq = t.IndexOf('=');
+                        if (t.StartsWith(";") || eq <= 0) continue;
+                        d[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim();
+                    }
+            }
+            catch { }
+            return d;
+        }
+
+        private static void WriteIni(Dictionary<string, string> values)
+        {
+            try
+            {
+                var lines = new List<string> { "; Monitor Dimmer - Fenster" };
+                foreach (var kv in values) lines.Add(kv.Key + "=" + kv.Value);
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(WindowSettings));
+                System.IO.File.WriteAllLines(WindowSettings, lines);
+            }
+            catch { }
         }
 
         private readonly ToolTip _navTip;
@@ -222,29 +338,19 @@ namespace MonitorDimmer
 
         private static bool ReadPinned()
         {
-            {
-                if (Demo.Active) return true; // Screenshots: immer ausgeklappt
-                try
-                {
-                    string[] lines = System.IO.File.Exists(WindowSettings)
-                        ? SafeIo.ReadLines(WindowSettings, SafeIo.SmallFile, System.Text.Encoding.UTF8) : null;
-                    if (lines != null)
-                        foreach (var line in lines)
-                            if (line.Trim().Equals("navpinned=false", StringComparison.OrdinalIgnoreCase)) return false;
-                }
-                catch { }
-                return true;
-            }
+            if (Demo.Active) return true; // Screenshots: immer ausgeklappt
+            string v;
+            return !(ReadIni().TryGetValue("navpinned", out v) && v.Equals("false", StringComparison.OrdinalIgnoreCase));
         }
 
         private void SetNavPinned(bool pinned)
         {
-            try
+            if (!Demo.Active)
             {
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(WindowSettings));
-                System.IO.File.WriteAllLines(WindowSettings, new[] { "; Monitor Dimmer - Fenster", "navpinned=" + (pinned ? "true" : "false") });
+                var ini = ReadIni();
+                ini["navpinned"] = pinned ? "true" : "false";
+                WriteIni(ini);
             }
-            catch { }
             _pinned = pinned;
             _navOpen = pinned;
             ApplyNav();
@@ -303,17 +409,24 @@ namespace MonitorDimmer
             _updateInstall = install;
             _updatePage = page;
             _updateLater = later;
-            _updateBar.Text = Texte.Get(TextId.UpdateBarText, version, Ui.Version);
+            version = Ui.ShortVersion(version); // Anzeige nur Haupt.Neben
+            _updateBar.Text = Texte.Get(TextId.UpdateBarText, version, Ui.DisplayVersion);
             _updateBar.Headline = Texte.Get(TextId.UpdateBarHeadline, version);
-            _updateBar.Detail = Texte.Get(TextId.UpdateBarInstalled, Ui.Version);
+            _updateBar.Detail = Texte.Get(TextId.UpdateBarInstalled, Ui.DisplayVersion);
             _updateBar.Install.Enabled = canInstall;
             if (_navTip != null) _navTip.SetToolTip(_updateBar.Install, canInstall ? Texte.Get(TextId.UpdateInstallTip) : blocker);
             if (!_updateHost.Visible)
             {
                 _updateHost.Visible = true;
                 // Fenster um die Leiste vergrößern, soweit der Bildschirm reicht
+                // (gemerkt in _barGrow: beim Ausblenden wird das Fenster um genau diesen Betrag wieder kleiner, gespeichert
+                // wird immer ohne Leiste; sonst wüchse das Fenster mit jedem Update)
                 var area = Screen.FromControl(this).WorkingArea;
-                if (WindowState == FormWindowState.Normal && Bottom + _updateHost.Height <= area.Bottom) Height += _updateHost.Height;
+                if (WindowState == FormWindowState.Normal && Bottom + _updateHost.Height <= area.Bottom)
+                {
+                    Height += _updateHost.Height;
+                    _barGrow = _updateHost.Height;
+                }
             }
         }
 
@@ -321,7 +434,8 @@ namespace MonitorDimmer
         {
             if (!_updateHost.Visible) return;
             _updateHost.Visible = false;
-            if (WindowState == FormWindowState.Normal && Height - _updateHost.Height >= MinimumSize.Height) Height -= _updateHost.Height;
+            if (_barGrow > 0 && WindowState == FormWindowState.Normal) Height = Math.Max(MinimumSize.Height, Height - _barGrow);
+            _barGrow = 0; // maximiert: nur zurücksetzen
         }
 
         /// <summary>Text der Leiste während des Downloads.</summary>
@@ -519,6 +633,7 @@ namespace MonitorDimmer
             if (e.Cancel) return;
             // Schließen über das X: bei ungespeicherten Änderungen erst nachfragen; das Programm läuft im Infobereich weiter
             if (!_force && e.CloseReason == CloseReason.UserClosing && !ConfirmDiscard()) { e.Cancel = true; return; }
+            SavePlacement(); // beim Schließen, Wechsel in den Infobereich und vor dem Update-Neustart (ForceClose)
             ResetViews(false);
         }
 
@@ -530,6 +645,8 @@ namespace MonitorDimmer
             _navTimer.Dispose();
             _navHover.Stop();
             _navHover.Dispose();
+            _placeTimer.Stop();
+            _placeTimer.Dispose();
             base.OnFormClosed(e);
         }
     }

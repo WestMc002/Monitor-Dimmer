@@ -11,6 +11,9 @@ name: Release
 # - Run workflow (Versionsnummer) oder Tag v<Version>: Release anlegen; gibt es es schon,
 #   wird nichts neu gebaut, nur der Release-Text aufgefrischt.
 # - Änderung dieser Datei auf main: Release-Texte aller vorhandenen Releases auffrischen.
+# Versionsnummer ab 2.93 kurz (Haupt.Neben, z. B. 2.93): Tag, Titel, ZIP und Manifest ohne Datum; das Datum
+#   steht nur noch in der Dateiversion der EXE. Aeltere Releases tragen die lange Nummer (Haupt.Neben.Jahr.MonatTag).
+#   Der Commit zur Version wird ueber den genauen Titel "Monitor Dimmer <Version> ..." gesucht (2.93 passt nicht auf 2.930).
 # - VORABVERSION: 'true' = neue Releases werden als "Pre-release" angelegt und vorhandene
 #   so markiert; für die erste stabile Version auf 'false' stellen.
 on:
@@ -24,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version, z. B. 2.75.2026.1122'
+        description: 'Version, z. B. 2.93 (aeltere Releases mit Datum, z. B. 2.92.2026.1202)'
         required: true
 
 permissions:
@@ -53,7 +56,7 @@ jobs:
           elseif ('${{ github.ref_type }}' -eq 'tag') { $v = '${{ github.ref_name }}'.TrimStart('v') }
           else { $v = '' }   # Änderung des Workflows: nur Texte auffrischen
           if ($v) {
-            if ($v -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Ungültige Version: $v" }
+            if ($v -notmatch '^\d+\.\d+(\.\d+\.\d+)?$') { throw "Ungültige Version: $v" }
             if ($existing -notcontains $v) { $new = $v }
           }
           $refresh = if ($v) { @($existing | Where-Object { $_ -eq $v }) } else { $existing }
@@ -70,8 +73,11 @@ jobs:
           New-Item -ItemType Directory -Path 'notes' -Force | Out-Null
           $all = @('${{ steps.ver.outputs.new }}') + ('${{ steps.ver.outputs.refresh }}' -split ' ') | Where-Object { $_ }
           foreach ($ver in $all) {
-            # "Änderungen" = Zeilen mit "- " aus dem neuesten Commit, dessen Text die Version nennt
-            $sha = git log --format=%H -F --grep="$ver" -n 1
+            # "Änderungen" = Zeilen mit "- " aus dem neuesten Commit, dessen Titel genau diese Version nennt
+            $genau = '^[0-9a-f]+ Monitor Dimmer ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+            $sha = $null
+            $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
+            if ($treffer) { $sha = $treffer.Split(' ')[0] }
             if (-not $sha) { $sha = git rev-parse HEAD }
             $body = git log -1 --format=%b $sha
             $items = @(); $points = @(); $english = $false
@@ -111,7 +117,7 @@ jobs:
               '2. Start it. The program creates its settings and log under `%LOCALAPPDATA%\Monitor Dimmer`.',
               '3. Add games to the game list via the icon in the notification area.',
               '',
-              'Requirements: Windows 10/11 with .NET Framework 4.5 or later and monitors with DDC/CI. The user interface is available in German and English (automatic by Windows display language, or under Settings > Language). Full description: `Readme.txt` in the ZIP (from 2.92).',
+              'Requirements: Windows 10/11 with .NET Framework 4.5 or later and monitors with DDC/CI. The user interface is available in German and English (automatic by Windows display language, or on the General page > Language). Full description: `Readme.txt` in the ZIP (from 2.92).',
               ''
             ) + $sig
             $lines | Set-Content -Path "notes\$ver.md" -Encoding utf8   # pwsh 7: UTF-8 ohne BOM

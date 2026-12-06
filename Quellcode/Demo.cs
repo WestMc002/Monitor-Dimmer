@@ -100,7 +100,15 @@ namespace MonitorDimmer
                         var hotkeys = new PageDef { Text = Texte.Get(TextId.PageHotkeys), Glyph = MenuHelper.Keyboard, Create = () => new HotkeyForm(cfg, k => "", icon) };
                         var monitors = new PageDef { Text = Texte.Get(TextId.PageMonitors), Glyph = MenuHelper.Monitor, Create = () => new MonitorForm(manager, () => cfg, () => dimmed, icon) };
                         var schedule = new PageDef { Text = Texte.Get(TextId.PageSchedule), Glyph = MenuHelper.Clock, Create = () => new ScheduleForm(cfg, icon) };
-                        using (var main = new MainWindow(new List<PageDef> { monitors, games, actions, schedule, hotkeys }, icon, c => { }, () => { }))
+                        var general = new PageDef
+                        {
+                            Text = Texte.Get(TextId.PageGeneral), Glyph = MenuHelper.Settings,
+                            Create = () => new SettingsForm(new SettingsValues
+                            {
+                                Language = UiLanguage.Auto, Autostart = true, Smooth = cfg.SmoothTransition, UpdateCheck = true, UpdateAutoInstall = false
+                            }, icon)
+                        };
+                        using (var main = new MainWindow(new List<PageDef> { monitors, games, actions, schedule, hotkeys, general }, icon, c => { }, () => { }))
                         {
                             main.ShowInTaskbar = false;
                             main.Show();
@@ -110,6 +118,7 @@ namespace MonitorDimmer
                             Shot(backdrop, main, schedule, Path.Combine(outDir, "zeitplan-" + suffix + ".png"));
                             Shot(backdrop, main, hotkeys, Path.Combine(outDir, "tastenkuerzel-" + suffix + ".png"));
                             Shot(backdrop, main, monitors, Path.Combine(outDir, "monitore-" + suffix + ".png"));
+                            Shot(backdrop, main, general, Path.Combine(outDir, "allgemein-" + suffix + ".png"));
                             // Info als kleines Pop-up, solange das Hauptfenster noch offen ist: sonst holt Windows das
                             // zuletzt aktive Fenster (z. B. die Konsole der Erstellen.bat) wieder nach vorn, vor das Info-Fenster
                             Shot(backdrop, () => new AboutDialog(null), Path.Combine(outDir, "info-" + suffix + ".png"));

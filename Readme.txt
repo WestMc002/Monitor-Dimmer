@@ -5,8 +5,10 @@ English manual. The German manual with the full version history is in
 Liesmich.txt; the changes of each version are also in the release notes on
 GitHub (github.com/WestMc002/Monitor-Dimmer/releases).
 
-Current version: see the About window (click the version number) or
-Properties > Details of the EXE. Predecessor: Monitor Dimmer 1.3.2017.0120
+Current version: see the About window (click the version number). From 2.93
+only major.minor is shown (e.g. 2.93); the full number with the date is in the
+tooltip of the About window and under Properties > Details of the EXE.
+Predecessor: Monitor Dimmer 1.3.2017.0120
 
 Monitor Dimmer dims your monitors automatically while a game is running: each
 profile holds brightness and contrast values per monitor (via DDC/CI) and a
@@ -17,7 +19,8 @@ Redevelopment of Monitor Dimmer 1.3 (2017) with extensions.
 Data folder: all settings and logs are stored under
 %LOCALAPPDATA%\Monitor Dimmer (Configurations with Default.xml, Sicherungen
 (backups), Update.ini, Fenster.ini and "Beendete Programme - <configuration>.txt";
-TraceLogs; UnhandledExceptions). Open it via Settings > "Open data folder".
+TraceLogs; UnhandledExceptions). Open it via the "General" page > Data folder
+or Tools > "Open data folder".
 Up to version 2.59 these folders were next to the EXE; the first start of a
 newer version moves them there once (existing files at the new location are
 never overwritten). All paths such as Configurations\... in this manual refer
@@ -33,9 +36,9 @@ LANGUAGE
 --------
 The user interface, menus, messages and notifications are available in German
 and English. By default the Windows display language decides (German for
-"de", otherwise English). To set it permanently: Settings > Language in the
-tray menu or Tools > Language in the window ("Automatic", "Deutsch",
-"English"). The choice applies immediately and is stored in the configuration
+"de", otherwise English). To set it permanently: "General" page > Language in
+the window ("Automatic", "Deutsch", "English"). The choice applies after
+"Save" and is stored in the configuration
 as <Language> ("", "DE" or "EN"). The manual opens in the selected language
 (Liesmich.txt or Readme.txt).
 Messages and results of actions (also "Test now" and the reasons from the
@@ -68,9 +71,10 @@ FIRST START
 -----------
 1. Start "Monitor Dimmer.exe". For actions such as "Stop service", right-click
    and choose "Run as administrator".
-2. In the tray menu, use "Show monitors..." to check which number (handle)
-   belongs to which monitor, and adjust the profiles.
-3. In the tray menu, tick "Start with Windows (with administrator rights)".
+2. Click the tray icon to open the window and check on the "Monitors" page
+   which number (handle) belongs to which monitor, and adjust the profiles.
+3. In the tray menu, switch on "Start with Windows" (or on the "General" page
+   in the window and "Save"; starts with administrator rights).
    This creates a task "Monitor Dimmer" in the Task Scheduler (starts 15 s
    after sign-in, with administrator rights, without a UAC prompt). This only
    works if "Monitor Dimmer.exe" is in a protected folder, e.g.
@@ -86,7 +90,7 @@ FEATURES
   schedule. In the configuration:
   <Schedule Enabled="true" Profile="..." From="20:00" To="07:00" />
 - Smooth transition: the brightness changes in several steps instead of
-  jumping. Can be switched off under Settings > Smooth transition
+  jumping. Can be switched off on the "General" page > Smooth transition
   (<SmoothTransition> in the configuration), e.g. if a monitor flickers or
   reacts slowly.
 - Fixed monitor numbers: the handle number belongs to the monitor (model and
@@ -98,32 +102,48 @@ FEATURES
 - If a monitor does not accept the values (DDC/CI off?), a notification
   appears in the notification area - once, until the monitor responds again.
 - Game list: search box above the list (game name or path).
-- One window for everything: Monitors, Game list, Actions, Schedule and
-  Shortcuts are pages with navigation on the left. The tray menu entries open
-  the window directly on the matching page, a double-click on the tray icon
-  opens the game list. The About window stays a small window (click the
-  version number).
+- One window for everything: Monitors, Game list, Actions, Schedule,
+  Shortcuts and General are pages with navigation on the left. A click or
+  double-click on the tray icon or "Settings …" in the tray menu opens the
+  window (first with the game list, later with the page shown last). The
+  About window stays a small window (click the version number).
+  "General" page (cards General, Startup and background, Dimming, Window,
+  Updates, Backup and restore): Language, Start with Windows, Smooth
+  transition, Restore default size, Check automatically, Update
+  automatically, open backups and data folder. Switches only apply after
+  "Save"; "Start with Windows" is only changed if it was switched on the page
+  (the tray menu switches it immediately).
+  The window starts centered on the screen where it was last (otherwise on
+  the screen with the mouse pointer) and remembers its size and whether it
+  was maximized (in Configurations\Fenster.ini, only on this PC).
   The navigation can be expanded and collapsed with ☰ and pinned with the
   pin (stored in Configurations\Fenster.ini). When not pinned, it also
   expands when the mouse rests on it briefly. At the bottom of the
   navigation, "Tools" opens a menu (About, Manual, Log, Backups,
-  Configuration, program and data folder, Start with Windows, Smooth
-  transition, Language); "Exit" ends the program completely.
+  Configuration, program and data folder); "Exit" ends the program
+  completely.
   "Save" and "Cancel" appear once at the bottom of the window and apply to
   all pages: switching pages discards nothing, the changes of all pages are
   collected and saved together. Closing the window with unsaved changes or
   exiting the program asks first ("Discard the changes?"). After closing the
   window, the program keeps running in the notification area.
 - Tray menu:
+  * Same layout as in all programs of the author: name, version and status
+    at the top (green = automatic mode, grey = fixed profile or paused,
+    orange = actions with administrator rights not confirmed; "v2.93 → 2.94"
+    when there is a new version), then "Settings …" (opens the window), mode
+    and game, "Start with Windows" (the menu stays open when switching), at
+    the bottom "Install update …" (only with a new version), "About Monitor
+    Dimmer" and "Exit"
   * Modern menu in Windows 11 style (rounded corners, icons, status at the
     top, follows the light/dark Windows theme, shows the shortcuts)
   * Automatic mode or enforce a fixed profile (as before)
   * "Add <game>.exe to the game list": adds the last active program to a
     profile without editing the XML by hand
-  * Show monitors: graphical overview (arrangement, brightness, contrast,
+  * "Monitors" page: graphical overview (arrangement, brightness, contrast,
     values per profile). While the window is open, each monitor shows its
     handle number in large digits.
-  * Edit game list: all games per profile with icon and status
+  * "Game list" page: all games per profile with icon and status
     (found/missing), add, remove, remove all missing, move to another
     profile, open folder; changes only take effect with "Save", "Cancel"
     discards them
@@ -143,8 +163,8 @@ FEATURES
   * The list is always saved sorted alphabetically, without duplicates and
     with uniform indentation. A backup is created first (see below).
   * Edit/reload configuration, open log
-  * A double-click on the icon opens the window with the game list; pause
-    on/off via the menu or a shortcut
+  * A click on the icon opens the window; pause on/off via the menu or a
+    shortcut
 - Dark theme: the menu and all windows follow Windows automatically
   (Settings > Personalization > Colors). The menu follows the Windows mode,
   the windows follow the app mode. Applies from the next time a window opens.
@@ -152,7 +172,8 @@ FEATURES
   program, at start and after every manual change, the state of Default.xml
   is copied to Configurations\Sicherungen, e.g.
   Default_2026-10-29_153012.xml. Identical states are not backed up twice,
-  the newest 50 are kept. Tray menu: Settings > "Open backups". To restore:
+  the newest 50 are kept. Open via the "General" page > Backups or Tools >
+  "Open backups". To restore:
   copy the file to Configurations and rename it to Default.xml (it is
   reloaded automatically). An old Default.xml.bak is moved there once.
   Saving goes through a temporary file, so Default.xml is never half written.
@@ -168,7 +189,7 @@ FEATURES
 - Wildcards in ProcessExecutableFilePath: * and ?
   e.g. C:\Spiele\Battlefield*\bf*.exe
   A file name only (e.g. bf6.exe) applies to any folder.
-- Shortcuts: in the tray menu under "Shortcuts..." show, add, change and
+- Shortcuts: in the window on the "Shortcuts" page show, add, change and
   remove (just press the combination). They are stored in
   Configurations\Default.xml in the <Hotkeys> section and can also be changed
   there by hand. Changes apply immediately.
@@ -192,7 +213,7 @@ FEATURES
   explains exactly what each action does.
   If a combination is already used by another program, a notification
   appears and the entry is written to the log.
-- Actions (tray menu > "Actions..."): what happens when a profile is
+- Actions ("Actions" page in the window): what happens when a profile is
   activated and deactivated is put together in the window instead of in .bat
   scripts. Building blocks: stop/start program, stop/start service (waits at
   most 60 s), choose power plan, default audio device (without NirCmd),
@@ -266,7 +287,7 @@ FEATURES
 - Footer in all windows with the GS logo (Resources\GS-Logo.png), name and
   website; a click opens www.westmc002.de.
 - About window: click the blue version number at the top of a page or tray
-  menu > Settings > "About Monitor Dimmer". Shows logo, version, developer,
+  menu > "About Monitor Dimmer". Shows logo, version, developer,
   build date, color scheme and program folder, plus buttons for the manual
   (Liesmich.txt or Readme.txt) and the configuration backups.
 - Own icon (Resources\MonitorDimmer.ico). A different tray icon (.ico in
@@ -276,7 +297,8 @@ FEATURES
   program is running, it checks again at most every 20 hours. Only the query
   is transmitted.
   If there is one, a notification appears once (clicking it starts the
-  update), the tray menu shows "Install update ..." in bold at the top, and
+  update), the tray menu shows "Install update ..." in bold at the bottom
+  above "About", its header shows "v2.93 → 2.94", and
   the window shows a notification bar with "Update now", "Release page" and
   "Later".
   Installing: the program downloads the ZIP file, exits (the monitors are
@@ -295,10 +317,13 @@ FEATURES
   The project folder (with Erstellen.bat) is not updated automatically; the
   release page opens there instead.
   About window > Updates: status with the date of the last check, button
-  "Check now" ("Update" when there is a new version), switches "Check
-  automatically" and "Update automatically" (stored in
-  Configurations\Update.ini). If a check is not possible, a short message is
+  "Check now" ("Update" when there is a new version). If "Check
+  automatically" is off, it shows "Automatic check off" (date of the last
+  check in the tooltip). If a check is not possible, a short message is
   shown there; a click on "Details" shows the exact text.
+  The switches "Check automatically" and "Update automatically" are on the
+  "General" page > Updates from 2.93 (stored in Configurations\Update.ini,
+  only on this PC).
 - Update automatically (default: off, only together with "Check
   automatically"): if the automatic check finds a new version, it is
   installed without asking. Monitor Dimmer waits until there is nothing to
