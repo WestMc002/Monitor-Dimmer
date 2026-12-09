@@ -113,8 +113,9 @@ namespace MonitorDimmer
 
             // ---------- Karte mit Liste ----------
             var body = new Panel { Dock = DockStyle.Fill, BackColor = CBack, Padding = new Padding(S(28), 0, S(28), 0) };
-            var card = new CardPanel(k) { Dock = DockStyle.Fill };
-            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(52), BackColor = Ui.Card };
+            // ab 2.96 „Listen in Karten“: Überschrift, Suche und Profil über der Karte, die Liste mit Spaltenkopf ist die Karte
+            var card = new Panel { Dock = DockStyle.Fill, BackColor = CBack };
+            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(52), BackColor = CBack };
             var title = new Label { Text = Texte.Get(TextId.Games), Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(10)), BackColor = Color.Transparent };
             _summary = new Label { ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(12)), BackColor = Color.Transparent };
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = S(360), Font = new Font("Segoe UI", 9.5f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -145,7 +146,8 @@ namespace MonitorDimmer
                 MultiSelect = true,
                 HideSelection = false,
                 BorderStyle = BorderStyle.None,
-                SmallImageList = _icons,
+                Icons = _icons,
+                FollowsRowSetting = true, // Hauptliste: Einstellung „Zeilenhöhe“ (ab 2.97); alphabetisch, ohne Ziehen
                 BackColor = Ui.Card,
                 Font = new Font("Segoe UI", 9.5f)
             };
@@ -157,7 +159,7 @@ namespace MonitorDimmer
             _list.DoubleClick += (s, e) => OpenFolder();
             _list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
             _list.SelectedIndexChanged += (s, e) => UpdateButtons();
-            card.Controls.Add(_list);
+            card.Controls.Add(new ListCard(_list, k, true) { Dock = DockStyle.Fill });
             card.Controls.Add(cardHead);
 
             // ---------- Knöpfe ----------

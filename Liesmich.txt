@@ -7,6 +7,16 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.99           Listen (Aktionen, Spieleliste, Tastenkürzel, Suche nach
+                 neuen/fehlenden Spielen) im Stil von Windows 11: Karte mit
+                 runden Ecken, grauer Spaltenkopf mit Sortierpfeil (Tasten-
+                 kürzel), feine Trennlinien, Zeilen 44 hoch und schmale
+                 Bildlaufleiste. Neue Einstellung "Zeilenhöhe" (Sehr
+                 kompakt, Kompakt, Normal, Groß) auf der Seite "Allgemein" >
+                 Darstellung. Aktionen und Tastenkürzel lassen sich mit der
+                 Maus verschieben. Untermenüs und Kontextmenüs unten etwas
+                 knapper. Update: Die alte Instanz wird jetzt auch dann
+                 sicher erkannt, wenn Monitor Dimmer mit Adminrechten läuft
   2.95           Lässt sich eine Datei, die eine Aktion aufruft, nicht
                  lesen, wird die Aktion nicht mehr freigegeben (vorher
                  galt die Freigabe, solange derselbe Lesefehler wieder
@@ -323,15 +333,21 @@ WAS IST NEU
   zuletzt gezeigten Seite). Das Info-Fenster bleibt ein kleines Fenster
   (Klick auf die Versionsnummer).
   Seite "Allgemein" (Karten Allgemein, Start und Hintergrund, Dimmen,
-  Fenster, Updates, Sichern und Wiederherstellen): Sprache, Mit Windows
-  starten, Sanft überblenden, Standardgröße wiederherstellen, Automatisch
-  prüfen, Automatisch aktualisieren, Sicherungen und Datenordner öffnen.
+  Darstellung, Fenster, Updates, Sichern und Wiederherstellen): Sprache,
+  Mit Windows starten, Sanft überblenden, Zeilenhöhe der Listen,
+  Standardgröße wiederherstellen, Automatisch prüfen, Automatisch
+  aktualisieren, Sicherungen und Datenordner öffnen.
   Schalter gelten erst nach "Speichern"; "Mit Windows starten" wird dabei
   nur geändert, wenn es auf der Seite umgeschaltet wurde (das Tray-Menü
   schaltet es sofort um).
   Das Fenster startet mittig auf dem Bildschirm, auf dem es zuletzt war
   (sonst auf dem Bildschirm mit dem Mauszeiger), und merkt sich Größe und
   "maximiert" (in Configurations\Fenster.ini, nur auf diesem PC).
+  Listen: Aktionen und Tastenkürzel lassen sich mit der Maus an eine neue
+  Stelle ziehen (wie mit den Pfeil-Knöpfen, gilt nach "Speichern"); bei den
+  Tastenkürzeln sortiert ein Klick auf den Spaltenkopf (erneut: umgekehrt).
+  Die Zeilenhöhe (Sehr kompakt, Kompakt, Normal, Groß) steht ebenfalls in
+  Fenster.ini; "Sehr kompakt" zeigt lange Spielelisten ohne viel Bildlauf.
   Die Navigation lässt sich mit ☰ ein- und ausklappen und mit der
   Stecknadel anpinnen (gespeichert in Configurations\Fenster.ini). Nicht
   angepinnt klappt sie auch aus, wenn die Maus kurz darauf verweilt. Unten

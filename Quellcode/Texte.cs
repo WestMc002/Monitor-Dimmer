@@ -498,6 +498,14 @@ namespace MonitorDimmer
         FullVersionTip,
         DefaultSizeDone,
         LanguageChoose,
+        CardDisplay,
+        RowHeightTitle,
+        RowHeightHint,
+        RowCompact,
+        RowNormal,
+        RowLarge,
+        SortColumnTip,
+        RowVeryCompact,
     }
 
     internal static class Texte
@@ -808,7 +816,7 @@ namespace MonitorDimmer
             { TextId.CopyTo, new Translation("Kopieren nach", "Copy to") },
             { TextId.CopyToTip, new Translation("Markierte Aktion oder ganze Liste in andere Profile kopieren", "Copy the selected action or the whole list to other profiles") },
             { TextId.ActionsConfirmBanner, new Translation("Mit Adminrechten laufen Aktionen wie „Dienst beenden“ erst, wenn sie hier bestätigt sind. Bitte die Listen prüfen und\n„Speichern“ wählen. Befehle und Skripte laufen mit Adminrechten nur aus geschützten Ordnern (z. B. unter „Programme“).", "With administrator rights, actions such as \"Stop service\" only run once they are confirmed here. Please check the lists and\nchoose \"Save\". With administrator rights, commands and scripts only run from protected folders (e.g. under \"Program Files\").") },
-            { TextId.ActionsBanner, new Translation("Die Aktionen laufen nacheinander im Hintergrund. Dienste und Energiesparpläne brauchen Adminrechte.\nDoppelklick bearbeitet, Entf entfernt. Ins Protokoll kommt jede Aktion mit Ergebnis.", "The actions run one after another in the background. Services and power plans need administrator rights.\nDouble-click edits, Del removes. Every action and its result is written to the log.") },
+            { TextId.ActionsBanner, new Translation("Die Aktionen laufen nacheinander im Hintergrund. Dienste und Energiesparpläne brauchen Adminrechte.\nDoppelklick bearbeitet, Entf entfernt, Ziehen mit der Maus verschiebt. Ins Protokoll kommt jede Aktion mit Ergebnis.", "The actions run one after another in the background. Services and power plans need administrator rights.\nDouble-click edits, Del removes, drag with the mouse to move. Every action and its result is written to the log.") },
             { TextId.ActionColumn, new Translation("Aktion", "Action") },
             { TextId.ProfileStillScripts, new Translation("Dieses Profil startet noch .bat-Skripte", "This profile still starts .bat scripts") },
             { TextId.ScriptsRemovedOnSave, new Translation("Skripte werden beim Speichern entfernt", "Scripts are removed when saving") },
@@ -907,7 +915,7 @@ namespace MonitorDimmer
             { TextId.HkShowGameListHelp, new Translation("Öffnet das Fenster „Spieleliste“.", "Opens the \"Game list\" window.") },
             { TextId.HotkeysSubtitle, new Translation("Gelten systemweit, auch im Spiel", "Work system-wide, also in games") },
             { TextId.Shortcuts, new Translation("Kürzel", "Shortcuts") },
-            { TextId.HotkeysBanner, new Translation("Solange diese Seite zu sehen ist, sind die Tastenkürzel abgeschaltet.\nKlick auf eine Spaltenüberschrift sortiert, die Pfeile verschieben den markierten Eintrag.", "While this page is shown, the shortcuts are switched off.\nClick a column header to sort, the arrows move the selected entry.") },
+            { TextId.HotkeysBanner, new Translation("Solange diese Seite zu sehen ist, sind die Tastenkürzel abgeschaltet.\nKlick auf eine Spaltenüberschrift sortiert; verschieben mit der Maus oder den Pfeilen.", "While this page is shown, the shortcuts are switched off.\nClick a column header to sort; move entries with the mouse or the arrows.") },
             { TextId.UnknownAction, new Translation("Unbekannt: {0}", "Unknown: {0}") },
             { TextId.DefaultProfile, new Translation("(Standard)", "(default)") },
             { TextId.Duplicate, new Translation("doppelt", "duplicate") },
@@ -1131,7 +1139,7 @@ namespace MonitorDimmer
             { TextId.ResSealFileUnprotected, new Translation("„{0}“ liegt in einem Ordner, in den auch Programme ohne Administratorrechte schreiben dürfen. Mit Administratorrechten startet Monitor Dimmer nur Skripte und Programme aus geschützten Ordnern (z. B. unter „Programme“). Ordner schützen (Eingabeaufforderung als Administrator): icacls \"{1}\" /setowner *S-1-5-32-544 /T  und  icacls \"{1}\" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-11:(OI)(CI)RX", "\"{0}\" is in a folder that programs without administrator rights may also write to. With administrator rights, Monitor Dimmer only starts scripts and programs from protected folders (e.g. under \"Program Files\"). Protect the folder (command prompt as administrator): icacls \"{1}\" /setowner *S-1-5-32-544 /T  and  icacls \"{1}\" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-11:(OI)(CI)RX") },
             { TextId.ResSealLine, new Translation("Zeile {0}: {1}", "line {0}: {1}") },
             { TextId.PageGeneral, new Translation("Allgemein", "General") },
-            { TextId.GeneralSubtitle, new Translation("Sprache, Start, Dimmen, Fenster und Updates", "Language, startup, dimming, window and updates") },
+            { TextId.GeneralSubtitle, new Translation("Sprache, Start, Dimmen, Darstellung, Fenster und Updates", "Language, startup, dimming, display, window and updates") },
             { TextId.CardGeneral, new Translation("Allgemein", "General") },
             { TextId.CardStart, new Translation("Start und Hintergrund", "Startup and background") },
             { TextId.CardDimming, new Translation("Dimmen", "Dimming") },
@@ -1153,6 +1161,14 @@ namespace MonitorDimmer
             { TextId.FullVersionTip, new Translation("Vollständige Versionsnummer: {0}", "Full version number: {0}") },
             { TextId.DefaultSizeDone, new Translation("Fenster auf Standardgröße gesetzt.", "Window set to the default size.") },
             { TextId.LanguageChoose, new Translation("Sprache wählen", "Choose language") },
+            { TextId.CardDisplay, new Translation("Darstellung", "Display") },
+            { TextId.RowHeightTitle, new Translation("Zeilenhöhe", "Row height") },
+            { TextId.RowHeightHint, new Translation("Höhe der Zeilen in den Listen Aktionen, Spieleliste und Tastenkürzel.", "Height of the rows in the Actions, Game list and Shortcuts lists.") },
+            { TextId.RowCompact, new Translation("Kompakt", "Compact") },
+            { TextId.RowNormal, new Translation("Normal", "Normal") },
+            { TextId.RowLarge, new Translation("Groß", "Large") },
+            { TextId.SortColumnTip, new Translation("Nach „{0}“ sortieren (erneut klicken: umgekehrt). Die Reihenfolge lässt sich danach weiter per Ziehen ändern.", "Sort by “{0}” (click again: reverse). You can still change the order by dragging afterwards.") },
+            { TextId.RowVeryCompact, new Translation("Sehr kompakt", "Very compact") },
         };
     }
 }

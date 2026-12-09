@@ -871,7 +871,7 @@ namespace MonitorDimmer
             }
             menu.Items.Add(Item(Texte.Get(TextId.About), MenuHelper.Info, ShowInfo));
             menu.Items.Add(Item(Texte.Get(TextId.Exit), MenuHelper.Power, Quit));
-            MenuHelper.AddBottomSpacer(menu, _menuScale);
+            MenuHelper.AddBottomSpacer(menu, _menuScale, true); // Tray-Menü mit Kopf: 6, Untermenüs 3
         }
 
         private GlyphMenuItem Item(string text, char glyph, Action action)
@@ -958,7 +958,7 @@ namespace MonitorDimmer
             }
             // Windows berücksichtigt den oberen Innenabstand bei Untermenüs nicht zuverlässig:
             // oben eine feste, unsichtbare Leerzeile, unten der normale Rand
-            dd.Padding = Padding.Empty; // Rand oben 4 über AddEdgeSpacers, unten MenuSpacer (6)
+            dd.Padding = Padding.Empty; // Rand oben 4 über AddEdgeSpacers, unten MenuSpacer (3)
             MenuHelper.NoLegacyShadow(dd);
             MenuHelper.AddEdgeSpacers(dd, (int)(4 * _menuScale));
             MenuHelper.AddBottomSpacer(dd, _menuScale);
@@ -982,6 +982,7 @@ namespace MonitorDimmer
         private void CreatePages()
         {
             Func<Icon> icon = () => Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            BufferedListView.SetUserRowUnits(MainWindow.ReadRowUnits()); // Einstellung „Zeilenhöhe“ (lokal, ab 2.97)
             _pageMonitors = new PageDef
             {
                 Text = Texte.Get(TextId.PageMonitors), Glyph = MenuHelper.Monitor,
@@ -1042,6 +1043,7 @@ namespace MonitorDimmer
                     Language = Texte.ParseLanguage(_config.Language),
                     Autostart = Demo.Active || Autostart.IsEnabled(),
                     Smooth = _config.SmoothTransition,
+                    RowUnits = BufferedListView.UserRowUnits,
                     UpdateCheck = Updater.Auto,
                     UpdateAutoInstall = Updater.AutoInstall
                 }, icon())
@@ -1234,6 +1236,13 @@ namespace MonitorDimmer
                 if (Updater.AutoInstall) TryAutoUpdate(); // schon eine neue Version bekannt: gleich versuchen
             }
             if (v.AutostartChanged) ToggleAutostart(!v.Autostart);
+            // Zeilenhöhe der Hauptlisten: lokal (Fenster.ini), gilt gleich für die offenen Seiten
+            if (v.RowUnits != BufferedListView.UserRowUnits)
+            {
+                MainWindow.SaveRowUnits(v.RowUnits);
+                BufferedListView.SetUserRowUnits(v.RowUnits);
+                Log.Info("Zeilenhöhe: {0}", v.RowUnits);
+            }
             if (languageChanged)
             {
                 UpdateTrayText();

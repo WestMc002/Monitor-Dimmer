@@ -287,6 +287,27 @@ namespace MonitorDimmer
             ShowMessage(Texte.Get(TextId.DefaultSizeDone), true);
         }
 
+        /// <summary>
+        /// Einstellung „Zeilenhöhe“ der Hauptlisten in Einheiten (24, 40, 44 oder 48; ab 2.97). Nur lokal in Fenster.ini (Schlüssel
+        /// „zeilenhoehe“), nicht in der Konfiguration und nicht in Sicherungen; der Screenshot-Modus nimmt immer 44.
+        /// </summary>
+        internal static int ReadRowUnits()
+        {
+            if (Demo.Active) return 44;
+            string v;
+            int u;
+            if (ReadIni().TryGetValue("zeilenhoehe", out v) && int.TryParse(v, out u) && (u == 24 || u == 40 || u == 44 || u == 48)) return u;
+            return 44;
+        }
+
+        internal static void SaveRowUnits(int units)
+        {
+            if (Demo.Active) return;
+            var ini = ReadIni();
+            ini["zeilenhoehe"] = units.ToString();
+            WriteIni(ini);
+        }
+
         private static Dictionary<string, string> ReadIni()
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

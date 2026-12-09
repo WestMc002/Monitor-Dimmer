@@ -631,15 +631,21 @@ namespace MonitorDimmer
         /// <summary>Abstand von der Symbolspalte (36 × Skalierung) bis zum Text in Einheiten (Windows: 14).</summary>
         public const int TextGap = 8;
 
-        /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag (globale Vorgabe: 6 × Skalierung).</summary>
+        /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag des Tray-Menüs mit Kopf (globale Vorgabe: 6 × Skalierung).</summary>
         public const int BottomSpace = 6;
 
-        /// <summary>Unten eine unsichtbare Leerzeile anhängen (Windows ignoriert Padding.Bottom bei Menüs).</summary>
-        public static void AddBottomSpacer(ToolStrip strip, float scale)
+        /// <summary>Leerzeile unter Menüs ohne Kopf (Kontext- und Untermenüs): 3 × Skalierung (globale Vorgabe vom 10.12.2026, ab 2.97).</summary>
+        public const int BottomSpaceSmall = 3;
+
+        /// <summary>
+        /// Unten eine unsichtbare Leerzeile anhängen (Windows ignoriert Padding.Bottom bei Menüs): 6 × Skalierung beim
+        /// Tray-Menü mit Kopf, sonst 3 × Skalierung.
+        /// </summary>
+        public static void AddBottomSpacer(ToolStrip strip, float scale, bool withHeader = false)
         {
             var items = strip.Items;
             while (items.Count > 1 && items[items.Count - 1] is MenuSpacer) items.RemoveAt(items.Count - 1);
-            items.Add(new MenuSpacer((int)Math.Round(BottomSpace * scale)));
+            items.Add(new MenuSpacer((int)Math.Round((withHeader ? BottomSpace : BottomSpaceSmall) * scale)));
         }
 
         public static void RoundCorners(ToolStripDropDown dd)

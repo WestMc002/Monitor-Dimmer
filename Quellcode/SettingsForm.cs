@@ -18,6 +18,8 @@ namespace MonitorDimmer
         /// <summary>„Mit Windows starten“ wurde auf der Seite umgeschaltet (nur dann beim Speichern übernehmen).</summary>
         public bool AutostartChanged;
         public bool Smooth;
+        /// <summary>Zeilenhöhe der Hauptlisten in Einheiten (24, 40, 44, 48; lokal, ab 2.97).</summary>
+        public int RowUnits = 44;
         public bool UpdateCheck;
         public bool UpdateAutoInstall;
     }
@@ -25,7 +27,7 @@ namespace MonitorDimmer
     /// <summary>
     /// Einstellungen des Programms als Seite im Fenster (globale Vorgabe „Einstellungsseiten › Einheitliche Anordnung“,
     /// Referenz Wake on LAN ab 1.113.2026.1204, SettingsForm.cs). Feste Reihenfolge der Karten: Allgemein, Start und
-    /// Hintergrund, Dimmen (Fachkarte), Fenster, Updates, Sichern und Wiederherstellen. Jede Einstellung und Aktion ist
+    /// Hintergrund, Dimmen und Darstellung (Fachkarten), Fenster, Updates, Sichern und Wiederherstellen. Jede Einstellung und Aktion ist
     /// eine Zeile mit Titel, grauer Erklärung und Bedienelement rechts; schmal eine Spalte, ab 900 × Skalierung zwei.
     /// Übernommen wird erst mit „Speichern“ im Hauptfenster; Aktionen (Ordner öffnen, Standardgröße) wirken sofort.
     /// </summary>
@@ -36,7 +38,8 @@ namespace MonitorDimmer
         private readonly List<CardPanel> _cards = new List<CardPanel>();
         private readonly Dictionary<CardPanel, Label> _titles = new Dictionary<CardPanel, Label>();
         private readonly List<RowRef> _rows = new List<RowRef>();
-        private readonly ModernButton _language;
+        private readonly ModernButton _language, _rowHeight;
+        private int _rowUnits;
         private readonly ModernCheck _autostart, _smooth, _check, _auto;
         private readonly bool _autostartWas;
         private UiLanguage _selected;
@@ -94,6 +97,22 @@ namespace MonitorDimmer
             // ---------- Dimmen (Fachkarte) ----------
             var dimming = NewCard(Texte.Get(TextId.CardDimming));
             _smooth = Switch(dimming, Texte.Get(TextId.SmoothTransition), Texte.Get(TextId.SmoothTransitionHint), values.Smooth);
+
+            // ---------- Darstellung (Fachkarte, ab 2.97): Zeilenhöhe der Hauptlisten ----------
+            var display = NewCard(Texte.Get(TextId.CardDisplay));
+            _rowUnits = values.RowUnits == 24 || values.RowUnits == 40 || values.RowUnits == 48 ? values.RowUnits : 44;
+            _rowHeight = new ModernButton(RowName(_rowUnits), '\0', false, k)
+            {
+                Chevron = true,
+                MinWidthUnits = 180,
+                HeightUnits = 32,
+                Font = new Font("Segoe UI", 9.5f),
+                Margin = Padding.Empty
+            };
+            _rowHeight.UpdateSize();
+            _rowHeight.AccessibleName = Texte.Get(TextId.RowHeightTitle);
+            _rowHeight.Click += (s, e) => ShowRowHeightMenu();
+            AddRow(display, Texte.Get(TextId.RowHeightTitle), Texte.Get(TextId.RowHeightHint), _rowHeight);
 
             // ---------- Fenster ----------
             var window = NewCard(Texte.Get(TextId.CardWindow));
@@ -202,6 +221,36 @@ namespace MonitorDimmer
             MenuHelper.ShowOnScreen(menu, _language, new Point(0, _language.Height + S(2)), false);
         }
 
+        // ================================================================== Zeilenhöhe (Auswahlfeld mit Menü)
+
+        private static string RowName(int units)
+        {
+            return units == 24 ? Texte.Get(TextId.RowVeryCompact) : units == 40 ? Texte.Get(TextId.RowCompact)
+                : units == 48 ? Texte.Get(TextId.RowLarge) : Texte.Get(TextId.RowNormal);
+        }
+
+        private void ShowRowHeightMenu()
+        {
+            var mb = new ModernMenuBuilder(_rowHeight);
+            var menu = mb.CreateMenu();
+            // „Sehr kompakt“ (24) zusätzlich zu den Stufen der Vorgabe, wie KeePass Fluent Theme (Wunsch des Nutzers)
+            foreach (int option in new[] { 24, 40, 44, 48 })
+            {
+                int o = option;
+                var it = mb.Item(RowName(o), '\0', () =>
+                {
+                    _rowUnits = o;
+                    _rowHeight.Text = RowName(o);
+                    Arrange(); // Breite des Auswahlfelds kann sich ändern
+                });
+                it.Checked = o == _rowUnits;
+                it.Radio = true;
+                menu.Items.Add(it);
+            }
+            menu.Closed += (s, e) => _rowHeight.BeginInvoke(new Action(menu.Dispose));
+            MenuHelper.ShowOnScreen(menu, _rowHeight, new Point(0, _rowHeight.Height + S(2)), false);
+        }
+
         // ================================================================== Anordnung
 
         private int TextHeight(Label l, int width)
@@ -285,7 +334,7 @@ namespace MonitorDimmer
 
         private string State()
         {
-            return _selected + "|" + _autostart.Checked + "|" + _smooth.Checked + "|" + _check.Checked + "|" + _auto.Checked;
+            return _selected + "|" + _autostart.Checked + "|" + _smooth.Checked + "|" + _rowUnits + "|" + _check.Checked + "|" + _auto.Checked;
         }
 
         public bool HasChanges { get { return State() != _initial; } }
@@ -298,6 +347,7 @@ namespace MonitorDimmer
                 Autostart = _autostart.Checked,
                 AutostartChanged = _autostart.Checked != _autostartWas,
                 Smooth = _smooth.Checked,
+                RowUnits = _rowUnits,
                 UpdateCheck = _check.Checked,
                 UpdateAutoInstall = _check.Checked && _auto.Checked
             };

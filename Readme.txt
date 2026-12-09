@@ -107,15 +107,20 @@ FEATURES
   double-click on the tray icon or "Settings …" in the tray menu opens the
   window (first with the game list, later with the page shown last). The
   About window stays a small window (click the version number).
-  "General" page (cards General, Startup and background, Dimming, Window,
-  Updates, Backup and restore): Language, Start with Windows, Smooth
-  transition, Restore default size, Check automatically, Update
-  automatically, open backups and data folder. Switches only apply after
+  "General" page (cards General, Startup and background, Dimming, Display,
+  Window, Updates, Backup and restore): Language, Start with Windows,
+  Smooth transition, Row height of the lists, Restore default size, Check
+  automatically, Update automatically, open backups and data folder. Switches only apply after
   "Save"; "Start with Windows" is only changed if it was switched on the page
   (the tray menu switches it immediately).
   The window starts centered on the screen where it was last (otherwise on
   the screen with the mouse pointer) and remembers its size and whether it
   was maximized (in Configurations\Fenster.ini, only on this PC).
+  Lists: actions and shortcuts can be dragged to a new position with the
+  mouse (like the arrow buttons, applies after "Save"); for shortcuts a click
+  on the column header sorts the list (again: reverse). The row height
+  (Very compact, Compact, Normal, Large) is also stored in Fenster.ini;
+  "Very compact" shows long game lists without much scrolling.
   The navigation can be expanded and collapsed with ☰ and pinned with the
   pin (stored in Configurations\Fenster.ini). When not pinned, it also
   expands when the mouse rests on it briefly. At the bottom of the

@@ -299,7 +299,7 @@ namespace MonitorDimmer
             var head = new HeaderPanel(Texte.Get(TextId.ScanTitle),
                 Texte.Get(TextId.ScanSubtitle, profileTitle, string.Join(", ", roots)), k);
 
-            _grid = new DataGridView
+            _grid = new ScrollGrid
             {
                 Dock = DockStyle.Fill,
                 AllowUserToAddRows = false,
@@ -313,7 +313,7 @@ namespace MonitorDimmer
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
             };
             ModernToolTip.AttachCells(_grid); // Hinweise im Programmdesign statt des Windows-Hinweises
-            _grid.RowTemplate.Height = S(28);
+            _grid.RowTemplate.Height = S(44); // Dialogliste: Zeilenhöhe fest 44 („Listen in Karten“, ab 2.97)
             // Kopfzeile: Höhe passend zur Skalierung, gleicher Stil wie die anderen Fenster
             _grid.EnableHeadersVisualStyles = false;
             _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
@@ -325,7 +325,16 @@ namespace MonitorDimmer
             _grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(S(4), S(6), S(4), S(6));
             _grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
             _grid.GridColor = Color.FromArgb(234, 234, 234);
-            _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            // Trennlinien selbst zeichnen („Listen in Karten“, ab 2.96/2.97): fein, oben an jeder Zeile außer der ersten
+            // (nicht direkt unter dem Kopf, keine Linie unter der letzten Zeile), 12 × Skalierung eingerückt
+            _grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
+            _grid.RowPostPaint += (s, e) =>
+            {
+                if (e.RowIndex <= 0 || e.RowIndex == _grid.FirstDisplayedScrollingRowIndex) return; // nie direkt unter dem Kopf
+                int inset = S(12);
+                using (var pen = new Pen(BufferedListView.SeparatorColor))
+                    e.Graphics.DrawLine(pen, e.RowBounds.Left + inset, e.RowBounds.Top, Math.Min(e.RowBounds.Right, _grid.ClientSize.Width) - inset - 1, e.RowBounds.Top);
+            };
             _grid.DefaultCellStyle.Padding = new Padding(S(4), 0, S(4), 0);
             _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(237, 237, 237); // Windows-11-Markierung (dezent grau)
             _grid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(27, 27, 27);
@@ -336,6 +345,12 @@ namespace MonitorDimmer
             var colNew = new DataGridViewComboBoxColumn { HeaderText = Texte.Get(TextId.ProgramRow), FillWeight = 38, FlatStyle = FlatStyle.Flat };
             var colIgnore = new DataGridViewCheckBoxColumn { HeaderText = Texte.Get(TextId.DontSuggest), FillWeight = 12 };
             _grid.Columns.AddRange(new DataGridViewColumn[] { colUse, colKind, colName, colOld, colNew, colIgnore });
+            // Kästchen links in der Spalte, damit der Spaltentitel genau über dem Inhalt beginnt (ab 2.97)
+            foreach (var col in new DataGridViewColumn[] { colUse, colIgnore })
+            {
+                col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
+                col.DefaultCellStyle.Padding = new Padding(S(4), 0, 0, 0);
+            }
             colOld.DefaultCellStyle.ForeColor = Color.FromArgb(97, 97, 97);
 
             var ordered = missing.Where(r => r.Candidates.Count > 0).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -384,18 +399,20 @@ namespace MonitorDimmer
             _grid.DataError += (s, e) => { e.ThrowException = false; };
 
             var body = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(243, 243, 243), Padding = new Padding(S(28), 0, S(28), 0) };
-            var card = new CardPanel(k) { Dock = DockStyle.Fill };
-            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(46), BackColor = Color.White };
+            // ab 2.96 „Listen in Karten“: Überschrift über der Karte, die Tabelle mit Spaltenkopf ist die Karte
+            var card = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(243, 243, 243) };
+            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(40), BackColor = Color.FromArgb(243, 243, 243) };
             cardHead.Controls.Add(new Label
             {
                 Text = TitleText(fresh.Count, foundMissing, missing.Count),
                 Font = new Font("Segoe UI Semibold", 11f),
                 ForeColor = Color.FromArgb(27, 27, 27),
                 AutoSize = true,
-                Location = new Point(0, S(8)),
+                Location = new Point(0, S(4)),
                 BackColor = Color.Transparent
             });
-            card.Controls.Add(_grid);
+            var listCard = new ListCard(_grid, k, true) { Dock = DockStyle.Fill };
+            card.Controls.Add(listCard);
             card.Controls.Add(cardHead);
 
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Color.FromArgb(243, 243, 243) };
@@ -416,9 +433,10 @@ namespace MonitorDimmer
                 UpdateToggle();
             };
             // Klick auf die Überschrift "Übernehmen": alle Haken der Spalte umschalten
-            _grid.ColumnHeaderMouseClick += (s, e) =>
+            listCard.Header.CanClick = column => column == 0;
+            listCard.Header.ColumnClicked += column =>
             {
-                if (e.ColumnIndex != 0) return;
+                if (column != 0) return;
                 _grid.EndEdit();
                 var rows = _grid.Rows.Cast<DataGridViewRow>().Where(r => !r.Cells[0].ReadOnly && !IsChecked(r.Cells[5])).ToList();
                 bool check = rows.Any(r => !IsChecked(r.Cells[0]));

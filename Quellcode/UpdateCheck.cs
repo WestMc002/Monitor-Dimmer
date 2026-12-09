@@ -449,8 +449,21 @@ namespace MonitorDimmer
         /// <summary>Startzeit dieser Instanz (UTC-Ticks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.</summary>
         static long ProcessStartTicks
         {
-            get { try { return Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks; } catch { return 0; } }
+            get
+            {
+                // ab 2.96 über GetProcessTimes wie in den Skripten (Get-PidStartTicks), damit beide Seiten denselben Wert bilden
+                long creation, exit, kernel, user;
+                try { if (GetProcessTimes(GetCurrentProcess(), out creation, out exit, out kernel, out user) && creation > 0) return DateTime.FromFileTimeUtc(creation).Ticks; }
+                catch { }
+                return 0;
+            }
         }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetProcessTimes(IntPtr h, out long creation, out long exit, out long kernel, out long user);
 
         /// <summary>Gültige Versuchskennung (32 Hex-Zeichen, klein)?</summary>
         public static bool IsAttemptId(string id)
@@ -1441,10 +1454,27 @@ namespace MonitorDimmer
         // einmal in den Speicher, prüfen die SHA-256 gegen $ScriptHash und führen genau diese Bytes aus.
         const string InstallLoader = @"
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# Startzeit ueber OpenProcess 0x1000 (QUERY_LIMITED_INFORMATION) und GetProcessTimes statt $p.StartTime: StartTime braucht
+# vollen Zugriff und scheitert ohne Adminrechte an der erhoehten Instanz (Regel vom 08.12.2026, Vorbild Sync Pilot 1.132)
+function Get-PidStartTicks([int]$id) {
+  try {
+    if (-not $script:pidTimes) {
+      $s = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int a, bool i, int p); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr h); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);'
+      $script:pidTimes = Add-Type -MemberDefinition $s -Name 'Startzeit' -Namespace 'MonitorDimmerAlt' -PassThru
+    }
+    $h = $script:pidTimes::OpenProcess(0x1000, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    try {
+      $c = 0L; $e = 0L; $k = 0L; $u = 0L
+      if ($script:pidTimes::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$k, [ref]$u) -and $c -gt 0) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      return $null
+    } finally { [void]$script:pidTimes::CloseHandle($h) }
+  } catch { return $null }
+}
 function Test-OldInstance {
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
+  if ($ProcessStart -gt 0) { $t = Get-PidStartTicks $ProcessId; if ($t -eq $null) { return $true }; return ($t -eq $ProcessStart) }
   return $true
 }
 # Steuerdatei aus dem Temp-Ordner (Startdatei, Bestaetigung, Freigabe): einmal oeffnen und aus demselben Stream
@@ -1917,10 +1947,27 @@ if (-not $Elevated -and -not $noRestart) {
 
         const string RepairLoader = @"
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# Startzeit ueber OpenProcess 0x1000 (QUERY_LIMITED_INFORMATION) und GetProcessTimes statt $p.StartTime: StartTime braucht
+# vollen Zugriff und scheitert ohne Adminrechte an der erhoehten Instanz (Regel vom 08.12.2026, Vorbild Sync Pilot 1.132)
+function Get-PidStartTicks([int]$id) {
+  try {
+    if (-not $script:pidTimes) {
+      $s = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int a, bool i, int p); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr h); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);'
+      $script:pidTimes = Add-Type -MemberDefinition $s -Name 'Startzeit' -Namespace 'MonitorDimmerAlt' -PassThru
+    }
+    $h = $script:pidTimes::OpenProcess(0x1000, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    try {
+      $c = 0L; $e = 0L; $k = 0L; $u = 0L
+      if ($script:pidTimes::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$k, [ref]$u) -and $c -gt 0) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      return $null
+    } finally { [void]$script:pidTimes::CloseHandle($h) }
+  } catch { return $null }
+}
 function Test-OldInstance {
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
+  if ($ProcessStart -gt 0) { $t = Get-PidStartTicks $ProcessId; if ($t -eq $null) { return $true }; return ($t -eq $ProcessStart) }
   return $true
 }
 # Steuerdatei aus dem Temp-Ordner (Startdatei, Bestaetigung, Freigabe): einmal oeffnen und aus demselben Stream
@@ -2249,10 +2296,27 @@ if ($Elevated) {
 
         const string RestartScript = @"
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
+# Startzeit ueber OpenProcess 0x1000 (QUERY_LIMITED_INFORMATION) und GetProcessTimes statt $p.StartTime: StartTime braucht
+# vollen Zugriff und scheitert ohne Adminrechte an der erhoehten Instanz (Regel vom 08.12.2026, Vorbild Sync Pilot 1.132)
+function Get-PidStartTicks([int]$id) {
+  try {
+    if (-not $script:pidTimes) {
+      $s = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int a, bool i, int p); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr h); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);'
+      $script:pidTimes = Add-Type -MemberDefinition $s -Name 'Startzeit' -Namespace 'MonitorDimmerAlt' -PassThru
+    }
+    $h = $script:pidTimes::OpenProcess(0x1000, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return $null }
+    try {
+      $c = 0L; $e = 0L; $k = 0L; $u = 0L
+      if ($script:pidTimes::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$k, [ref]$u) -and $c -gt 0) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      return $null
+    } finally { [void]$script:pidTimes::CloseHandle($h) }
+  } catch { return $null }
+}
 function Test-OldInstance {
   $p = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $p) { return $false }
-  if ($ProcessStart -gt 0) { try { return ($p.StartTime.ToUniversalTime().Ticks -eq $ProcessStart) } catch { return $true } }
+  if ($ProcessStart -gt 0) { $t = Get-PidStartTicks $ProcessId; if ($t -eq $null) { return $true }; return ($t -eq $ProcessStart) }
   return $true
 }
 # Steuerdatei aus dem Temp-Ordner (Startdatei, Bestaetigung, Freigabe): einmal oeffnen und aus demselben Stream

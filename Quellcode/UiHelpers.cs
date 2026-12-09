@@ -25,7 +25,189 @@ namespace MonitorDimmer
             DoubleBuffered = true;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
             OwnerDraw = true;
+            SortColumn = -1;
+            ApplyRowHeight();
+            Disposed += (s, e) => { lock (Adjustable) Adjustable.RemoveAll(w => !w.IsAlive || w.Target == this); };
         }
+
+        // ------------------------------------------------------------------ Zeilenhöhe (ab 2.97, „Listen in Karten“)
+
+        /// <summary>
+        /// Symbole der ersten Spalte (zeichnet OnDrawSubItem). SmallImageList dient nur noch der Zeilenhöhe: ein leeres
+        /// Bild von 1 × Zeilenhöhe, denn die Detailansicht richtet die Zeilenhöhe nach der Bildliste.
+        /// </summary>
+        public ImageList Icons { get; set; }
+
+        /// <summary>
+        /// Zeilenhöhe der Hauptlisten in Einheiten (Einstellung „Zeilenhöhe“: 24, 40, 44 oder 48; lokal in Fenster.ini).
+        /// 24 = „Sehr kompakt“, Abweichung von der globalen Vorgabe (Wunsch des Nutzers 10.12.2026, wie KeePass Fluent Theme):
+        /// lange Spielelisten sollen ohne viel Bildlauf überschaubar bleiben.
+        /// </summary>
+        public static int UserRowUnits { get; private set; }
+
+        private static readonly List<WeakReference> Adjustable = new List<WeakReference>();
+        private int _rowUnits = 44;
+        private ImageList _spacer;
+
+        static BufferedListView() { UserRowUnits = 44; }
+
+        /// <summary>Feste Zeilenhöhe in Einheiten (Dialoglisten: 44). Standard 44.</summary>
+        public int RowUnits
+        {
+            get { return _rowUnits; }
+            set { _rowUnits = value; ApplyRowHeight(); }
+        }
+
+        /// <summary>Hauptliste mit vom Nutzer angelegten Einträgen: folgt der Einstellung „Zeilenhöhe“.</summary>
+        public bool FollowsRowSetting
+        {
+            set
+            {
+                if (!value) return;
+                lock (Adjustable) Adjustable.Add(new WeakReference(this));
+                RowUnits = UserRowUnits;
+            }
+        }
+
+        /// <summary>Einstellung „Zeilenhöhe“ übernehmen (beim Start und nach dem Speichern) und auf alle Hauptlisten anwenden.</summary>
+        public static void SetUserRowUnits(int units)
+        {
+            if (units != 24 && units != 40 && units != 48) units = 44;
+            UserRowUnits = units;
+            List<BufferedListView> lists;
+            lock (Adjustable)
+            {
+                Adjustable.RemoveAll(w => !w.IsAlive);
+                lists = Adjustable.Select(w => w.Target as BufferedListView).Where(l => l != null && !l.IsDisposed).ToList();
+            }
+            foreach (var l in lists) l.RowUnits = units;
+        }
+
+        private void ApplyRowHeight()
+        {
+            float k;
+            try { using (var g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f; }
+            catch { k = 1f; }
+            int h = Math.Max(16, Math.Min(256, (int)Math.Round(_rowUnits * k)));
+            if (_spacer != null && _spacer.ImageSize.Height == h) return;
+            var old = _spacer;
+            _spacer = new ImageList { ImageSize = new Size(1, h), ColorDepth = ColorDepth.Depth32Bit };
+            SmallImageList = _spacer;
+            if (old != null) old.Dispose();
+        }
+
+        // ------------------------------------------------------------------ Reihenfolge per Ziehen (ab 2.97)
+
+        /// <summary>Einträge lassen sich mit der Maus verschieben (Listen mit eigener Reihenfolge).</summary>
+        public bool AllowReorder { get; set; }
+
+        /// <summary>Eintrag von Index „from“ an die Stelle „to“ verschieben (Index nach dem Entfernen); die Seite ordnet ihre Liste um.</summary>
+        public event Action<int, int> Reordered;
+
+        private int _insertAt = -1;
+        private ListViewItem _dragItem;
+
+        protected override void OnItemDrag(ItemDragEventArgs e)
+        {
+            base.OnItemDrag(e);
+            if (!AllowReorder || e.Button != MouseButtons.Left) return;
+            var item = e.Item as ListViewItem;
+            if (item == null) return;
+            _dragItem = item;
+            AllowDrop = true;
+            try { DoDragDrop(item, DragDropEffects.Move); }
+            finally { _dragItem = null; SetInsert(-1); }
+        }
+
+        protected override void OnDragOver(DragEventArgs e)
+        {
+            base.OnDragOver(e);
+            if (_dragItem == null || !e.Data.GetDataPresent(typeof(ListViewItem))) { e.Effect = DragDropEffects.None; return; }
+            e.Effect = DragDropEffects.Move;
+            var p = PointToClient(new Point(e.X, e.Y));
+            // nahe am Rand weiterblättern
+            int rowH = Items.Count > 0 ? Items[0].Bounds.Height : 0;
+            if (rowH > 0 && Items.Count > 0)
+            {
+                int top = TopItem != null ? TopItem.Index : 0;
+                if (p.Y < rowH / 2 && top > 0) Items[top - 1].EnsureVisible();
+                else if (p.Y > ClientSize.Height - rowH / 2)
+                {
+                    int last = Math.Min(Items.Count - 1, top + ClientSize.Height / rowH);
+                    Items[last].EnsureVisible();
+                }
+            }
+            SetInsert(InsertIndex(p.Y));
+        }
+
+        protected override void OnDragLeave(EventArgs e)
+        {
+            base.OnDragLeave(e);
+            SetInsert(-1);
+        }
+
+        protected override void OnDragDrop(DragEventArgs e)
+        {
+            base.OnDragDrop(e);
+            int to = _insertAt;
+            var item = _dragItem;
+            SetInsert(-1);
+            if (item == null || to < 0) return;
+            int from = item.Index;
+            if (to == from || to == from + 1) return;
+            int target = to > from ? to - 1 : to;
+            var h = Reordered;
+            if (h != null) h(from, target);
+        }
+
+        /// <summary>Einfügestelle (0 … Anzahl) für eine Mausposition: vor bzw. hinter der Zeile, je nach Hälfte.</summary>
+        private int InsertIndex(int y)
+        {
+            if (Items.Count == 0) return 0;
+            for (int i = TopItem != null ? TopItem.Index : 0; i < Items.Count; i++)
+            {
+                var b = Items[i].Bounds;
+                if (y < b.Top + b.Height / 2) return i;
+                if (y < b.Bottom) return i + 1;
+            }
+            return Items.Count;
+        }
+
+        private void SetInsert(int index)
+        {
+            if (index == _insertAt) return;
+            _insertAt = index;
+            Invalidate();
+        }
+
+        /// <summary>Einfügestelle als Linie in Akzentfarbe (nach dem Zeichnen der Liste).</summary>
+        private void PaintInsertMark()
+        {
+            if (_insertAt < 0 || Items.Count == 0) return;
+            int y;
+            try { y = _insertAt < Items.Count ? Items[_insertAt].Bounds.Top : Items[Items.Count - 1].Bounds.Bottom; }
+            catch { return; }
+            float k = K;
+            using (var g = Graphics.FromHwnd(Handle))
+            using (var pen = new Pen(Ui.Primary, Math.Max(2f, 2 * k)))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                float yy = Math.Max(k, Math.Min(ClientSize.Height - k, y));
+                g.DrawLine(pen, 4 * k, yy, ClientSize.Width - 4 * k, yy);
+            }
+        }
+
+        /// <summary>Spaltenkopf der Karte (ListCard) zeigt Sortierpfeil und Hervorhebung beim Zeigen.</summary>
+        public bool Sortable { get; set; }
+
+        /// <summary>Aktive Sortierspalte (-1 = keine) für den Sortierpfeil im Spaltenkopf.</summary>
+        public int SortColumn { get; set; }
+
+        public bool SortDescending { get; set; }
+
+        /// <summary>Klick auf den selbst gezeichneten Spaltenkopf (ListCard): löst ColumnClick aus.</summary>
+        public void ClickColumn(int column) { OnColumnClick(new ColumnClickEventArgs(column)); }
 
         private float _k;
 
@@ -44,6 +226,9 @@ namespace MonitorDimmer
 
         private static Color SelectedBack { get { return Theme.Dark ? Color.FromArgb(55, 55, 55) : Color.FromArgb(240, 240, 240); } }
 
+        /// <summary>Feine Trennlinie zwischen den Zeilen (zwischen Karten- und Rahmenfarbe).</summary>
+        internal static Color SeparatorColor { get { return ListCard.Mix(Ui.Card, Ui.Border, 0.7); } }
+
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
         [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
@@ -55,6 +240,7 @@ namespace MonitorDimmer
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
+            if (m.Msg == 0x000F && _insertAt >= 0 && IsHandleCreated) PaintInsertMark();
             if (m.Msg != 0x000F /* WM_PAINT */ || !Theme.Dark || View != View.Details || !IsHandleCreated) return;
             int top = 0;
             if (Items.Count > 0)
@@ -95,13 +281,23 @@ namespace MonitorDimmer
             // Hintergrund und Markierung zeichnet OnDrawSubItem je Spalte.
         }
 
-        /// <summary>Markierung der ganzen Zeile (abgerundet), jeweils nur im Bereich der gerade gezeichneten Spalte.</summary>
+        /// <summary>
+        /// Markierung der ganzen Zeile (abgerundet), jeweils nur im Bereich der gerade gezeichneten Spalte. Ab 2.97 feine
+        /// Trennlinie oben an jeder Zeile außer der ersten bzw. obersten sichtbaren (nie direkt unter dem Kopf), 12 × Skalierung
+        /// eingerückt.
+        /// </summary>
         private void DrawRowBackground(Graphics g, ListViewItem item, Rectangle cell, bool firstColumn)
         {
             using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, cell);
-            if (!item.Selected) return;
             var row = item.Bounds;
             float k = K;
+            // nicht an der obersten sichtbaren Zeile (nach dem Bildlauf läge die Linie direkt unter dem Kopf)
+            if (item.Index > 0 && row.Top > 0)
+            {
+                int x1 = Math.Max(cell.Left, (int)Math.Round(12 * k)), x2 = Math.Min(cell.Right, ClientSize.Width - (int)Math.Round(12 * k));
+                if (x2 > x1) using (var p = new Pen(SeparatorColor)) g.DrawLine(p, x1, row.Top, x2 - 1, row.Top);
+            }
+            if (!item.Selected) return;
             var r = new RectangleF(row.X + 2 * k, row.Y + 1 * k, Math.Max(row.Width, ClientSize.Width) - 4 * k - 1, row.Height - 2 * k);
             r.Width = Math.Min(r.Width, ClientSize.Width - r.X - 2 * k);
             var oldClip = g.Clip;
@@ -140,7 +336,7 @@ namespace MonitorDimmer
             {
                 x += (int)(4 * K); // Platz für den Akzent-Balken
                 Image img = null;
-                var il = SmallImageList;
+                var il = Icons;
                 if (il != null)
                 {
                     if (!string.IsNullOrEmpty(item.ImageKey) && il.Images.ContainsKey(item.ImageKey)) img = il.Images[item.ImageKey];
@@ -183,7 +379,8 @@ namespace MonitorDimmer
                         var sub = item.SubItems[i];
                         Font f = i == 0 ? (item.Font ?? lv.Font) : (item.UseItemStyleForSubItems ? (item.Font ?? lv.Font) : (sub.Font ?? lv.Font));
                         int w = TextRenderer.MeasureText(sub.Text ?? "", f, Size.Empty, flags).Width;
-                        if (i == 0 && lv.SmallImageList != null) w += lv.SmallImageList.ImageSize.Width + 4;
+                        var icons = lv is BufferedListView ? ((BufferedListView)lv).Icons : lv.SmallImageList;
+                        if (i == 0 && icons != null) w += icons.ImageSize.Width + 4;
                         if (i == 0) w += padding / 2; // Platz für den Akzent-Balken der Markierung
                         if (w > widths[i]) widths[i] = w;
                     }

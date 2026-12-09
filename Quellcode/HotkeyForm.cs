@@ -111,7 +111,7 @@ namespace MonitorDimmer
         private static Color COk { get { return Theme.Map(Color.FromArgb(15, 123, 15)); } }
         private static Color CBad { get { return Theme.Map(Color.FromArgb(196, 43, 28)); } }
 
-        private readonly ListView _list;
+        private readonly BufferedListView _list;
         private readonly List<HotkeyDef> _items;
         private readonly AppConfig _config;
         private readonly Func<string, string> _status;
@@ -151,7 +151,22 @@ namespace MonitorDimmer
                 HideSelection = false,
                 BorderStyle = BorderStyle.None,
                 BackColor = Ui.Card,
-                Font = new Font("Segoe UI", 9.5f)
+                Font = new Font("Segoe UI", 9.5f),
+                Sortable = true,
+                FollowsRowSetting = true, // Hauptliste: Einstellung „Zeilenhöhe“ (ab 2.97)
+                AllowReorder = true       // Reihenfolge per Ziehen, Sortieren per Klick auf den Spaltenkopf (ab 2.97)
+            };
+            _list.Reordered += (from, to) =>
+            {
+                if (from < 0 || from >= _items.Count || to < 0 || to >= _items.Count) return;
+                var h = _items[from];
+                _items.RemoveAt(from);
+                _items.Insert(to, h);
+                // Reihenfolge entspricht keiner Sortierung mehr: Pfeil im Spaltenkopf ausblenden
+                _sortColumn = -1;
+                _list.SortColumn = -1;
+                FillList();
+                Select(h);
             };
             _list.Columns.Add(Texte.Get(TextId.PageHotkeys), S(190));
             _list.Columns.Add(Texte.Get(TextId.ActionColumn), S(300));
@@ -165,14 +180,15 @@ namespace MonitorDimmer
             _list.Resize += (s, e) => StretchLastColumn();
 
             var body = new Panel { Dock = DockStyle.Fill, BackColor = CBack, Padding = new Padding(S(28), 0, S(28), 0) };
-            var card = new CardPanel(k) { Dock = DockStyle.Fill };
-            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(46), BackColor = Ui.Card };
-            var cardTitle = new Label { Text = Texte.Get(TextId.Shortcuts), Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(8)), BackColor = Color.Transparent };
-            _count = new Label { ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(10)), BackColor = Color.Transparent };
+            // ab 2.96 „Listen in Karten“: Überschrift über der Karte, die Liste mit Spaltenkopf ist die Karte
+            var card = new Panel { Dock = DockStyle.Fill, BackColor = CBack };
+            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(40), BackColor = CBack };
+            var cardTitle = new Label { Text = Texte.Get(TextId.Shortcuts), Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(4)), BackColor = Color.Transparent };
+            _count = new Label { ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(6)), BackColor = Color.Transparent };
             cardHead.Controls.Add(cardTitle);
             cardHead.Controls.Add(_count);
             cardHead.Layout += (s, e) => _count.Left = cardTitle.Right + S(16);
-            card.Controls.Add(_list);
+            card.Controls.Add(new ListCard(_list, k, true) { Dock = DockStyle.Fill });
             card.Controls.Add(cardHead);
 
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = CBack };
@@ -273,6 +289,8 @@ namespace MonitorDimmer
         {
             if (_sortColumn == column) _sortDescending = !_sortDescending;
             else { _sortColumn = column; _sortDescending = false; }
+            _list.SortColumn = _sortColumn; // Sortierpfeil im Spaltenkopf
+            _list.SortDescending = _sortDescending;
             var sel = Selected;
             var sorted = _sortDescending
                 ? _items.OrderByDescending(h => SortKey(h, column), StringComparer.CurrentCultureIgnoreCase).ToList()
@@ -292,6 +310,7 @@ namespace MonitorDimmer
             _items.RemoveAt(i);
             _items.Insert(j, h);
             _sortColumn = -1;
+            _list.SortColumn = -1;
             FillList();
             Select(h);
         }

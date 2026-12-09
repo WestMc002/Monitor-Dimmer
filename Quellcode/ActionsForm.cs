@@ -204,7 +204,7 @@ namespace MonitorDimmer
             return lv == _applied ? p.Applied : p.Unapplied;
         }
 
-        private ListView MakeList()
+        private BufferedListView MakeList()
         {
             var lv = new BufferedListView
             {
@@ -217,8 +217,21 @@ namespace MonitorDimmer
                 BorderStyle = BorderStyle.None,
                 BackColor = Ui.Card,
                 Font = new Font("Segoe UI", 9.5f),
-                SmallImageList = _images,
-                ShowItemToolTips = true
+                Icons = _images,
+                ShowItemToolTips = true,
+                FollowsRowSetting = true, // Hauptliste: Einstellung „Zeilenhöhe“ (ab 2.97)
+                AllowReorder = true       // Reihenfolge per Ziehen wie mit den Pfeil-Knöpfen (ab 2.97)
+            };
+            lv.Reordered += (from, to) =>
+            {
+                SetActive(lv);
+                var list = ListOf(lv);
+                if (from < 0 || from >= list.Count || to < 0 || to >= list.Count) return;
+                var a = list[from];
+                list.RemoveAt(from);
+                list.Insert(to, a);
+                Fill(lv);
+                Select(lv, to);
             };
             ModernToolTip.AttachItems(lv); // Hinweise im Programmdesign statt des Windows-Hinweises
             lv.Columns.Add(Texte.Get(TextId.ActionColumn), S(400));
@@ -239,22 +252,28 @@ namespace MonitorDimmer
             return lv;
         }
 
-        private CardPanel MakeCard(string title, ListView lv, out Label titleLabel, out Label countLabel)
+        /// <summary>
+        /// Überschrift mit Anzahl über der Liste, darunter die Liste als Karte (ab 2.96 nach „Listen in Karten“: Rahmen mit
+        /// runden Ecken, 4 × Skalierung Luft oben und unten, schmale Bildlaufleiste; ohne Spaltenkopf).
+        /// </summary>
+        private Panel MakeCard(string title, ListView lv, out Label titleLabel, out Label countLabel)
         {
-            var card = new CardPanel(k) { Dock = DockStyle.Fill };
-            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(46), BackColor = Ui.Card };
-            var t = new Label { Text = title, Font = new Font("Segoe UI Semibold", 11f), ForeColor = Ui.Text, AutoSize = true, Location = new Point(0, S(8)), BackColor = Color.Transparent };
-            var c = new Label { ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(10)), BackColor = Color.Transparent };
+            var column = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back };
+            var cardHead = new Panel { Dock = DockStyle.Top, Height = S(40), BackColor = Ui.Back };
+            var t = new Label { Text = title, Font = new Font("Segoe UI Semibold", 11f), ForeColor = Ui.Text, AutoSize = true, Location = new Point(0, S(4)), BackColor = Color.Transparent };
+            var c = new Label { ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(6)), BackColor = Color.Transparent };
             cardHead.Controls.Add(t);
             cardHead.Controls.Add(c);
             cardHead.Layout += (s, e) => c.Left = t.Right + S(14);
             cardHead.Click += (s, e) => { SetActive(lv); lv.Focus(); };
             t.Click += (s, e) => { SetActive(lv); lv.Focus(); };
-            card.Controls.Add(lv);
-            card.Controls.Add(cardHead);
+            var card = new ListCard(lv, k, false) { Dock = DockStyle.Fill };
+            card.Click += (s, e) => { SetActive(lv); lv.Focus(); };
+            column.Controls.Add(card);
+            column.Controls.Add(cardHead);
             titleLabel = t;
             countLabel = c;
-            return card;
+            return column;
         }
 
         private void SetActive(ListView lv)
