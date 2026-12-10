@@ -634,12 +634,12 @@ namespace MonitorDimmer
         /// <summary>Höhe der unsichtbaren Leerzeile unter dem letzten Eintrag des Tray-Menüs mit Kopf (globale Vorgabe: 6 × Skalierung).</summary>
         public const int BottomSpace = 6;
 
-        /// <summary>Leerzeile unter Menüs ohne Kopf (Kontext- und Untermenüs): 3 × Skalierung (globale Vorgabe vom 10.12.2026, ab 2.97).</summary>
-        public const int BottomSpaceSmall = 3;
+        /// <summary>Leerzeile unter Menüs ohne Kopf (Kontext- und Untermenüs): 4 × Skalierung (globale Vorgabe vom 10.12.2026, ab 2.101).</summary>
+        public const int BottomSpaceSmall = 4;
 
         /// <summary>
         /// Unten eine unsichtbare Leerzeile anhängen (Windows ignoriert Padding.Bottom bei Menüs): 6 × Skalierung beim
-        /// Tray-Menü mit Kopf, sonst 3 × Skalierung.
+        /// Tray-Menü mit Kopf, sonst 4 × Skalierung.
         /// </summary>
         public static void AddBottomSpacer(ToolStrip strip, float scale, bool withHeader = false)
         {

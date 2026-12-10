@@ -7,6 +7,8 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.101          Untermenüs und Kontextmenüs unten wieder etwas mehr Luft
+                 (4 statt 3 × Skalierung, wie in den übrigen Programmen)
   2.99           Listen (Aktionen, Spieleliste, Tastenkürzel, Suche nach
                  neuen/fehlenden Spielen) im Stil von Windows 11: Karte mit
                  runden Ecken, grauer Spaltenkopf mit Sortierpfeil (Tasten-
