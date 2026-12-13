@@ -73,10 +73,17 @@ jobs:
           New-Item -ItemType Directory -Path 'notes' -Force | Out-Null
           $all = @('${{ steps.ver.outputs.new }}') + ('${{ steps.ver.outputs.refresh }}' -split ' ') | Where-Object { $_ }
           foreach ($ver in $all) {
-            # "Änderungen" = Zeilen mit "- " aus dem neuesten Commit, dessen Titel genau diese Version nennt
-            $genau = '^[0-9a-f]+ Monitor Dimmer ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+            # "Änderungen" = Zeilen mit "- " aus dem Commit mit genau dem Titel "Monitor Dimmer <Version> – Änderungen";
+            # andere Commits mit der Versionsnummer im Titel (z. B. Nachträge) zählen dafür nicht.
+            # Nur ältere Versionen ohne solchen Commit: neuester Commit, dessen Titel genau diese Version nennt
+            # (2.99 darf nicht auf 2.990 oder 2.99.2026.1210 passen)
+            $titel = 'Monitor Dimmer ' + $ver + ' – Änderungen'
             $sha = $null
-            $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
+            $treffer = git log --format='%H %s' | Where-Object { $_.Substring($_.IndexOf(' ') + 1) -ceq $titel } | Select-Object -First 1
+            if (-not $treffer) {
+              $genau = '^[0-9a-f]+ Monitor Dimmer ' + [regex]::Escape($ver) + '(?=[ :]|$)'
+              $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
+            }
             if ($treffer) { $sha = $treffer.Split(' ')[0] }
             if (-not $sha) { $sha = git rev-parse HEAD }
             $body = git log -1 --format=%b $sha
