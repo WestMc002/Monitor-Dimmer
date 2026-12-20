@@ -425,7 +425,7 @@ namespace MonitorDimmer
                 if (c.Index != index) continue;
                 if (!string.IsNullOrEmpty(c.Tip)) return c.Tip;
                 // sortierbare Liste mit eigener Reihenfolge: Hinweis auf Sortieren und Ziehen
-                if (Sortable) return Texte.Get(TextId.SortColumnTip, c.Text);
+                if (Sortable) return L.F("Nach „{0}“ sortieren (erneut klicken: umgekehrt). Die Reihenfolge lässt sich danach weiter per Ziehen ändern.", c.Text);
                 return null;
             }
             return null;

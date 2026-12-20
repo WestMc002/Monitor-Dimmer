@@ -7,6 +7,18 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.102          Bestätigung der Aktionen für Adminrechte: Vor dem
+                 Bestätigen zeigt Monitor Dimmer alle betroffenen Aktionen
+                 und alten Skripte vollständig (lange Listen in Teilen zu je
+                 12, Vorauswahl "Nein"); bestätigt wird genau dieser Stand,
+                 ändert sich eine aufgerufene Datei währenddessen, fragt
+                 Monitor Dimmer erneut. Einmal bestätigte Aktionen bleiben
+                 bestätigungspflichtig, auch wenn sie ohne Adminrechte
+                 gespeichert werden. Bei einer Abweichung nennt der Hinweis,
+                 was sich geändert hat (Einstellungen der Aktionen bzw. die
+                 Datei). Texte der Oberfläche technisch neu aufgebaut, damit
+                 weitere Sprachen beigesteuert werden können; die Sprache
+                 wird als Code gespeichert ("de", "en").
   2.101          Untermenüs und Kontextmenüs unten wieder etwas mehr Luft
                  (4 statt 3 × Skalierung, wie in den übrigen Programmen)
   2.99           Listen (Aktionen, Spieleliste, Tastenkürzel, Suche nach
@@ -302,7 +314,10 @@ WAS IST NEU
   "de", sonst Englisch); fest einstellen im Fenster auf der Seite
   "Allgemein" > Sprache ("Automatisch", "Deutsch", "English"). Die Wahl
   gilt nach "Speichern" und steht in der Konfiguration unter
-  <Language> ("", "DE" oder "EN"). Die Anleitung öffnet sich in der
+  <Language> ("" für Automatisch, sonst der Code, z. B. "de" oder "en";
+  ältere Werte "DE"/"EN" werden weiter gelesen). Weitere Sprachen kommen
+  hinzu, wenn jemand eine Übersetzung beisteuert; fehlt dort ein Text,
+  erscheint er englisch. Die Anleitung öffnet sich in der
   eingestellten Sprache (Liesmich.txt bzw. Readme.txt). Meldungen und
   Ergebnisse von Aktionen (auch "Jetzt testen" und die Gründe der
   Skriptprüfung) erscheinen in der eingestellten Sprache. Deutsch bleiben
@@ -594,9 +609,19 @@ aber unter %LOCALAPPDATA% und lässt sich von jedem Programm ändern. Deshalb:
   Adminrechten nur, wenn sie bestätigt sind: Beim Speichern unter "Aktionen"
   legt Monitor Dimmer einen Prüfwert unter HKLM\SOFTWARE\Monitor Dimmer ab
   (schreiben nur mit Adminrechten; ohne Adminrechte fragt Windows einmal
-  nach). Wurde die Konfiguration seitdem außerhalb von Monitor Dimmer
-  geändert, werden diese Aktionen übersprungen und ein Hinweis erscheint;
-  ein Klick darauf öffnet "Aktionen" zum Prüfen und Speichern.
+  nach). Vorher zeigt eine Rückfrage alle betroffenen Aktionen und alten
+  Skripte vollständig (lange Listen in Teilen zu je 12, Vorauswahl
+  "Nein"); bestätigt wird genau der angezeigte Stand. Ändert sich eine
+  aufgerufene Datei während der Rückfrage, fragt Monitor Dimmer erneut.
+  Wurden die Aktionen einmal bestätigt, bleiben sie bestätigungspflichtig,
+  auch wenn sie später ohne Adminrechte gespeichert werden (Windows fragt
+  dann beim Speichern nach Adminrechten). Wurde die Konfiguration seitdem
+  außerhalb von Monitor Dimmer geändert, werden diese Aktionen übersprungen
+  und ein Hinweis erscheint; er nennt, was sich geändert hat (die
+  Einstellungen der Aktionen oder eine aufgerufene Datei; dafür speichert
+  Monitor Dimmer zusätzlich gekürzte Teil-Prüfwerte, keine Inhalte, ab der
+  ersten Bestätigung mit 2.102). Ein Klick darauf öffnet "Aktionen" zum
+  Prüfen und Speichern.
   Der Prüfwert umfasst auch den Inhalt der Dateien, die eine Aktion aufruft.
   Lässt sich eine solche Datei nicht lesen (z. B. gesperrt, gerade von
   einem anderen Programm zum Schreiben geöffnet oder keine Rechte) oder ist

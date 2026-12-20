@@ -93,22 +93,24 @@ namespace MonitorDimmer
         }
 
         /// <summary>
-        /// Muss der Stand bestätigt werden? Ja, wenn Monitor Dimmer mit Administratorrechten läuft oder so startet
-        /// (Autostart) und Aktionen mit Adminrechten ohne gültigen Prüfwert vorhanden sind.
+        /// Muss der Stand bestätigt werden? Ja, wenn Aktionen mit Adminrechten ohne gültigen Prüfwert vorhanden sind und
+        /// Monitor Dimmer mit Administratorrechten läuft, so startet (Autostart) oder die Aktionen schon einmal bestätigt
+        /// wurden: Eine einmal bestätigte Konfiguration bleibt bestätigungspflichtig, auch wenn sie ohne Adminrechte
+        /// gespeichert wird (globale Vorgabe „Bestätigung über einen Prüfwert“, Punkt 3, ab 2.102).
         /// </summary>
         public static bool NeedsConfirmation(AppConfig config, string configPath, string resources)
         {
             if (Demo.Active || !HasAdminActions(config)) return false;
-            if (!Autostart.IsElevated && !Autostart.IsEnabled()) return false;
             try
             {
                 string stored = Stored(configPath);
+                if (stored == null && !Autostart.IsElevated && !Autostart.IsEnabled()) return false;
                 return stored == null || !string.Equals(stored, Hash(config, resources), StringComparison.OrdinalIgnoreCase);
             }
             catch { return true; }
         }
 
-        public static string NotConfirmed { get { return Texte.German(TextId.ResNotConfirmed); } } // deutsch (Protokoll), Anzeige über Texte.FromGerman
+        public static string NotConfirmed { get { return "mit Adminrechten nicht bestätigt (Aktionen öffnen, prüfen und speichern)"; } } // deutsch (Protokoll), Anzeige über Texte.FromGerman
 
         /// <summary>
         /// Vor einer Aktion aus dem Profilwechsel: null = darf laufen, sonst der Grund für „übersprungen“.
@@ -194,11 +196,37 @@ namespace MonitorDimmer
         /// </summary>
         public static string Hash(AppConfig config, string resources)
         {
+            return Compute(config, resources).Total;
+        }
+
+        /// <summary>Gesamtprüfwert und Teil-Prüfwerte aus demselben Lesevorgang (jede Datei wird einmal gelesen).</summary>
+        private sealed class Seal
+        {
+            public string Total;
+            /// <summary>„Aktionen“ (alle Einstellungen ohne Dateiinhalte) und je Datei „Datei &lt;Pfad&gt;“, gekürzt.</summary>
+            public readonly Dictionary<string, string> Parts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Schlüssel des Teil-Prüfwerts für alle Einstellungen der Aktionen und alten Skripte.</summary>
+        private const string SettingsPart = "Aktionen";
+
+        /// <summary>
+        /// Gesamtprüfwert wie bisher (byte-gleich, bestehende Bestätigungen gelten weiter) und dazu Teil-Prüfwerte, damit
+        /// Monitor Dimmer bei einer Abweichung nennen kann, was sich geändert hat (globale Vorgabe „Bestätigung über
+        /// einen Prüfwert“, Punkt 4, ab 2.102; Referenz Sync Pilot 1.152). Teil-Prüfwerte sind gekürzt und enthalten
+        /// keine Inhalte.
+        /// </summary>
+        private static Seal Compute(AppConfig config, string resources)
+        {
+            var seal = new Seal();
             var b = new StringBuilder("v1\n");
+            var settings = new StringBuilder("v1\n");
             Action<string, string> add = (k, v) =>
             {
                 v = v ?? "";
                 b.Append(k).Append('=').Append(v.Length).Append(':').Append(v).Append('\n');
+                if (k.StartsWith("Datei ", StringComparison.Ordinal)) seal.Parts[k] = Short(v);
+                else settings.Append(k).Append('=').Append(v.Length).Append(':').Append(v).Append('\n');
             };
             // später hinzugekommenes Feld: geht nur mit vom Standard abweichendem Wert ein (Beispiel für ein neues Feld X
             // einer Aktion a mit Standard "": addedLater("X", a.X, "");)
@@ -228,8 +256,21 @@ namespace MonitorDimmer
                     foreach (string f in files.Distinct(StringComparer.OrdinalIgnoreCase)) add("Datei " + f, FileState(f));
                 }
             }
+            seal.Total = Sha(b.ToString());
+            seal.Parts[SettingsPart] = Short(settings.ToString());
+            return seal;
+        }
+
+        private static string Sha(string text)
+        {
             using (var sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(b.ToString()))).Replace("-", "").ToLowerInvariant();
+                return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "").ToLowerInvariant();
+        }
+
+        /// <summary>Gekürzter Teil-Prüfwert (16 Hex-Zeichen), keine Inhalte.</summary>
+        private static string Short(string text)
+        {
+            return Sha(text).Substring(0, 16);
         }
 
         private static string SafeDir(string path)
@@ -259,40 +300,173 @@ namespace MonitorDimmer
                 return k == null ? null : k.GetValue(ValueName(configPath)) as string;
         }
 
+        /// <summary>Gespeicherte Teil-Prüfwerte (Wert „&lt;Name&gt;-Teile“, Zeilen „Schlüssel TAB Prüfwert“), sonst null
+        /// (bestätigt mit 2.101 oder älter).</summary>
+        private static Dictionary<string, string> StoredParts(string configPath)
+        {
+            string text;
+            using (var root = Base())
+            using (var k = root.OpenSubKey(KeyPath, false))
+                text = k == null ? null : k.GetValue(ValueName(configPath) + "-Teile") as string;
+            if (text == null || text.Length > 256 * 1024) return null;
+            var parts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string line in text.Split('\n'))
+            {
+                int tab = line.LastIndexOf('\t');
+                if (tab > 0) parts[line.Substring(0, tab)] = line.Substring(tab + 1).Trim();
+            }
+            return parts;
+        }
+
+        private static string PartsText(Seal seal)
+        {
+            var b = new StringBuilder();
+            foreach (var p in seal.Parts.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+                b.Append(p.Key.Replace("\t", " ").Replace("\n", " ")).Append('\t').Append(p.Value).Append('\n');
+            return b.ToString();
+        }
+
+        /// <summary>
+        /// Was hat sich seit der letzten Bestätigung geändert? Je Eintrag deutsch (Protokoll), Anzeige über
+        /// Texte.FromGerman. Leer, wenn nichts abweicht, keine Bestätigung gespeichert ist oder sie aus 2.101 oder älter
+        /// stammt (ohne Teil-Prüfwerte).
+        /// </summary>
+        public static List<string> Changes(AppConfig config, string configPath, string resources)
+        {
+            try
+            {
+                string stored = Stored(configPath);
+                var parts = StoredParts(configPath);
+                var changed = new List<string>();
+                if (stored == null || parts == null) return changed;
+                var now = Compute(config, resources);
+                if (string.Equals(stored, now.Total, StringComparison.OrdinalIgnoreCase)) return changed;
+                string v;
+                if (!parts.TryGetValue(SettingsPart, out v) || v != now.Parts[SettingsPart])
+                    changed.Add("die Einstellungen der Aktionen (Profile, Aktionen oder alte Skripte)");
+                foreach (var p in now.Parts.Where(x => x.Key != SettingsPart).OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!parts.TryGetValue(p.Key, out v)) changed.Add(L.De("die Datei „{0}“ (neu aufgerufen)", p.Key.Substring(6)));
+                    else if (v != p.Value) changed.Add(L.De("die Datei „{0}“", p.Key.Substring(6)));
+                }
+                return changed;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Änderungen seit der Bestätigung nicht feststellbar: {0}", ex.Message);
+                return new List<string>();
+            }
+        }
+
+        /// <summary>
+        /// Alle Aktionen und alten Skripte, die mit Adminrechten nur mit gültigem Prüfwert laufen, für die Rückfrage vor
+        /// dem Bestätigen, in der eingestellten Sprache.
+        /// </summary>
+        public static List<string> AdminLines(AppConfig config)
+        {
+            var lines = new List<string>();
+            foreach (var p in config.Profiles.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                foreach (var a in p.OnApplied.Where(x => AdminTypes.Contains(x.Type)))
+                    lines.Add(L.F("{0}, beim Aktivieren: {1}", p.Name, ActionTypes.Describe(a)));
+                foreach (var a in p.OnUnapplied.Where(x => AdminTypes.Contains(x.Type)))
+                    lines.Add(L.F("{0}, beim Deaktivieren: {1}", p.Name, ActionTypes.Describe(a)));
+                foreach (var h in p.Handlers)
+                    lines.Add(L.F("{0}, altes Skript: {1}", p.Name, (h.Executable ?? "") + (string.IsNullOrEmpty(h.Arguments) ? "" : " " + h.Arguments)));
+            }
+            return lines;
+        }
+
         /// <summary>
         /// Prüfwert für den gespeicherten Stand schreiben: mit eigenen Administratorrechten direkt, sonst über ein kurzes
-        /// Skript mit Administratorrechten (Windows fragt einmal nach). Nur nötig, wenn Monitor Dimmer mit Adminrechten
-        /// läuft oder so startet. Rückgabe null = gespeichert bzw. nicht nötig, sonst eine Meldung.
+        /// Skript mit Administratorrechten (Windows fragt einmal nach). Nötig, wenn Monitor Dimmer mit Adminrechten läuft
+        /// oder so startet oder die Aktionen schon einmal bestätigt wurden (bleiben dann bestätigungspflichtig).
+        /// Globale Vorgabe „Bestätigung über einen Prüfwert“ (ab 2.102): bestätigt wird genau der angezeigte Stand
+        /// (Momentaufnahme vor der Rückfrage, nach „Ja“ nachgeprüft, bei einer Abweichung neu gefragt); confirm zeigt
+        /// die vollständige Liste (in Teilen) und liefert true, wenn alle Teile bestätigt sind.
+        /// Rückgabe null = gespeichert bzw. nicht nötig, sonst eine Meldung (deutsch, Anzeige über Texte.FromGerman).
         /// </summary>
-        public static string Save(AppConfig config, string configPath, string resources)
+        public static string Save(AppConfig config, string configPath, string resources, Func<List<string>, bool> confirm)
         {
             if (Demo.Active || !HasAdminActions(config)) return null;
             bool elevated = Autostart.IsElevated;
-            if (!elevated && !Autostart.IsEnabled()) return null;
-            string name = ValueName(configPath), hash;
-            // Läuft beim Berechnen eine Musterprüfung ins Zeitlimit, ist der Stand nicht eindeutig prüfbar: keine Freigabe
-            try { hash = Hash(config, resources); }
-            catch (RegexMatchTimeoutException) { return Texte.German(TextId.ResSealTimeout); }
-            catch (Exception ex) { return Texte.German(TextId.ResSealHashFailed, ex.Message); }
+            string stored;
+            try { stored = Stored(configPath); }
+            catch (Exception ex) { return L.De("Der Prüfwert konnte nicht gespeichert werden: {0}", ex.Message); }
+            if (stored == null && !elevated && !Autostart.IsEnabled()) return null;
+            string name = ValueName(configPath);
+            Seal seal = null;
+            for (int attempt = 0; ; attempt++)
+            {
+                // Momentaufnahme vor der Rückfrage. Läuft beim Berechnen eine Musterprüfung ins Zeitlimit, ist der Stand
+                // nicht eindeutig prüfbar: keine Freigabe
+                try { seal = Compute(config, resources); }
+                catch (RegexMatchTimeoutException) { return "Der Prüfwert wurde nicht gespeichert: Ein Befehl oder Skript ist nicht eindeutig prüfbar (die Prüfung hat das Zeitlimit überschritten). Bitte den Befehl vereinfachen."; }
+                catch (Exception ex) { return L.De("Der Prüfwert konnte nicht berechnet werden: {0}", ex.Message); }
+                // unverändert bestätigt: nichts zu fragen; fehlen die Teil-Prüfwerte (bestätigt mit 2.101 oder älter), trägt
+                // sie nur eine Instanz mit Adminrechten still nach (ohne Rückfrage von Windows)
+                if (string.Equals(stored, seal.Total, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (elevated && StoredParts(configPath) == null)
+                    {
+                        try
+                        {
+                            using (var root = Base())
+                            using (var k = root.CreateSubKey(KeyPath))
+                                k.SetValue(name + "-Teile", PartsText(seal));
+                        }
+                        catch (Exception ex) { Log.Warn("Teil-Prüfwerte nicht gespeichert: {0}", ex.Message); }
+                    }
+                    return null;
+                }
+                if (confirm != null && !confirm(AdminLines(config)))
+                    return "Die Aktionen wurden nicht für Adminrechte bestätigt.";
+                // nach „Ja“ nachprüfen: Hat sich eine aufgerufene Datei während der Rückfrage geändert, neu fragen
+                Seal check;
+                try { check = Compute(config, resources); }
+                catch (RegexMatchTimeoutException) { return "Der Prüfwert wurde nicht gespeichert: Ein Befehl oder Skript ist nicht eindeutig prüfbar (die Prüfung hat das Zeitlimit überschritten). Bitte den Befehl vereinfachen."; }
+                catch (Exception ex) { return L.De("Der Prüfwert konnte nicht berechnet werden: {0}", ex.Message); }
+                if (string.Equals(check.Total, seal.Total, StringComparison.Ordinal)) break;
+                Log.Warn("Prüfwert der Aktionen: Während der Rückfrage hat sich eine aufgerufene Datei geändert, neue Rückfrage.");
+                if (attempt >= 2 || confirm == null) return "Während der Bestätigung hat sich eine aufgerufene Datei geändert. Bitte die Aktionen erneut speichern.";
+            }
+            string partsText = PartsText(seal);
+            string error = null;
             if (elevated)
             {
                 try
                 {
                     using (var root = Base())
                     using (var k = root.CreateSubKey(KeyPath))
-                        k.SetValue(name, hash);
-                    return null;
+                    {
+                        k.SetValue(name, seal.Total);
+                        k.SetValue(name + "-Teile", partsText);
+                    }
                 }
-                catch (Exception ex) { return Texte.German(TextId.ResSealSaveFailed, ex.Message); }
+                catch (Exception ex) { error = L.De("Der Prüfwert konnte nicht gespeichert werden: {0}", ex.Message); }
             }
-            string ps = "$ErrorActionPreference = 'Stop'\r\ntry {\r\n" +
-                        "$r = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine','Registry64')\r\n" +
-                        "$k = $r.CreateSubKey(" + Ps(KeyPath) + ")\r\n" +
-                        "$k.SetValue(" + Ps(name) + ", " + Ps(hash) + ")\r\n" +
-                        "$k.Close(); $r.Close()\r\nexit 0\r\n} catch { exit 1 }";
-            int rc = RunElevated(ps);
-            if (rc == 0) return null;
-            return rc == -1 ? Texte.German(TextId.ResSealNoUac) : Texte.German(TextId.ResSealSaveCode, rc);
+            else
+            {
+                string ps = "$ErrorActionPreference = 'Stop'\r\ntry {\r\n" +
+                            "$r = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine','Registry64')\r\n" +
+                            "$k = $r.CreateSubKey(" + Ps(KeyPath) + ")\r\n" +
+                            "$k.SetValue(" + Ps(name) + ", " + Ps(seal.Total) + ")\r\n" +
+                            "$k.SetValue(" + Ps(name + "-Teile") + ", [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(" +
+                            Ps(Convert.ToBase64String(Encoding.UTF8.GetBytes(partsText))) + ")))\r\n" +
+                            "$k.Close(); $r.Close()\r\nexit 0\r\n} catch { exit 1 }";
+                int rc = RunElevated(ps);
+                if (rc != 0) error = rc == -1 ? "Die Bestätigung von Windows (Administratorrechte) fehlt." : L.De("Der Prüfwert konnte nicht gespeichert werden (Fehler {0}).", rc);
+            }
+            if (error != null) return error;
+            // Gespeichert ist die Momentaufnahme. Hat sich danach (z. B. während der Rückfrage von Windows) eine Datei
+            // geändert, gilt der Stand nicht als bestätigt; das meldet Monitor Dimmer, statt still zu sperren.
+            try
+            {
+                if (!string.Equals(Compute(config, resources).Total, seal.Total, StringComparison.Ordinal))
+                    return "Während der Bestätigung hat sich eine aufgerufene Datei geändert. Bitte die Aktionen erneut speichern.";
+            }
+            catch (Exception ex) { return L.De("Der Prüfwert konnte nicht berechnet werden: {0}", ex.Message); }
+            return null;
         }
 
         /// <summary>Text als PowerShell-Zeichenkette in einfachen Anführungszeichen (auch typografische verdoppeln).</summary>
@@ -444,7 +618,7 @@ namespace MonitorDimmer
         private static readonly TimeSpan RxTimeout = TimeSpan.FromMilliseconds(250);
 
         // Gründe der Prüfung werden deutsch erzeugt (Protokoll) und für die Anzeige über Texte.FromGerman übersetzt
-        private static string RxTimeoutReason { get { return Texte.German(TextId.ResSealRxTimeout); } }
+        private static string RxTimeoutReason { get { return "Aufruf nicht eindeutig prüfbar (die Prüfung hat das Zeitlimit überschritten) – läuft deshalb nicht mit Adminrechten"; } }
 
         private static string ProfileShell(string cmd)
         {
@@ -464,7 +638,7 @@ namespace MonitorDimmer
             {
                 bool backtick = m.Groups[2].Value == "`";
                 if (!backtick || m.Groups[1].Value.Contains("usebackq"))
-                    return Texte.German(TextId.ResSealForF, backtick ? "`…`" : "'…'");
+                    return L.De("„for /f … in ({0})“ startet den Befehl in einer weiteren Eingabeaufforderung ohne /d (mit AutoRun) und läuft deshalb nicht mit Adminrechten. Bitte die Ausgabe vorher in eine Datei schreiben und diese mit „for /f … in (datei)“ lesen", backtick ? "`…`" : "'…'");
             }
             return null;
         }
@@ -474,7 +648,7 @@ namespace MonitorDimmer
             if (string.IsNullOrEmpty(cmd)) return null;
             string forF = ForFCommand(Environment.ExpandEnvironmentVariables(cmd).ToLowerInvariant().Replace("^", ""));
             if (forF != null) return forF;
-            string Reason = Texte.German(TextId.ResSealPsNoProfile);
+            string Reason = "PowerShell läuft mit Adminrechten nur mit -NoProfile bei jedem Aufruf (sonst lädt es Profilskripte, die jedes Programm ändern kann)";
             var words = Words(Environment.ExpandEnvironmentVariables(cmd));
             bool commandNext = true, inShell = false, noProfile = false, scriptStarted = false, skipValue = false, afterStart = false;
             int shells = 0, cmds = 0; // geprüfte PowerShell- bzw. cmd-Aufrufe
@@ -482,10 +656,10 @@ namespace MonitorDimmer
             // FORFILES: der Befehl hinter /C wird wie eine eigene Zeile geprüft; ohne /C startet FORFILES selbst „cmd /c“
             // (ohne /d). 0xHH-Escapes im Befehl lassen sich nicht sicher lesen und gelten als nicht prüfbar.
             bool forFiles = false, forFilesC = false, forFilesValue = false;
-            string ForFilesReason = Texte.German(TextId.ResSealForFiles);
+            string ForFilesReason = "FORFILES ohne /C startet intern „cmd /c“ ohne /d (mit AutoRun) und läuft deshalb nicht mit Adminrechten. Bitte /C \"cmd /d /c …\" angeben";
             int ifCond = 0;        // if-Bedingung: 1 = Anfang, 2 = linker Wert gelesen, 3 = noch ein Wert, dann Befehl
             bool forLoop = false;  // for … do: nach „do“ folgt ein Befehl
-            string CmdReason = Texte.German(TextId.ResSealCmdD);
+            string CmdReason = "Eine weitere Eingabeaufforderung (cmd) läuft mit Adminrechten nur mit /d vor /c (sonst führt sie den AutoRun-Eintrag aus, den jedes Programm ändern kann)";
             Func<bool> fail = () => inShell && !noProfile;
             foreach (string raw in words)
             {
@@ -558,9 +732,9 @@ namespace MonitorDimmer
                         forFilesValue = false;
                         string inner = raw.Trim().Trim('"');
                         if (Regex.IsMatch(inner, @"0x[0-9a-f]{2}", RegexOptions.IgnoreCase, RxTimeout))
-                            return Texte.German(TextId.ResSealForFilesHex);
+                            return "FORFILES /C enthält Zeichen als 0xHH-Code – der Befehl ist nicht eindeutig prüfbar und läuft deshalb nicht mit Adminrechten";
                         string r = ProfileShellCore(inner);
-                        if (r != null) return Texte.German(TextId.ResSealForFilesC, r);
+                        if (r != null) return L.De("FORFILES /C: {0}", r);
                         // die Shell-Aufrufe im /C-Befehl sind damit geprüft
                         string il = Environment.ExpandEnvironmentVariables(inner).ToLowerInvariant().Replace("^", "");
                         cmds += CommandPositions(il, @"cmd");
@@ -628,10 +802,10 @@ namespace MonitorDimmer
                 if (restOk)
                 {
                     string inner = CommandPositions(inside, @"(?:powershell|pwsh)") > 0 ? "PowerShell" : "cmd";
-                    return Texte.German(TextId.ResSealNestedForF, inner, inner == "cmd" ? "/d" : "-NoProfile");
+                    return L.De("Verschachtelter Aufruf von {0} in „for /f … in ('…')“ ist nicht eindeutig prüfbar und läuft deshalb nicht mit Adminrechten (auch mit {1}). Bitte das Ergebnis über eine eigene Zeile bzw. eine Datei weitergeben", inner, inner == "cmd" ? "/d" : "-NoProfile");
                 }
             }
-            return Texte.German(TextId.ResSealUnclearCall, which, which == "cmd" ? "/d" : "-NoProfile");
+            return L.De("Aufruf von {0} an einer Stelle, die die Prüfung nicht eindeutig zuordnen kann (z. B. verschachtelt in Anführungszeichen) – nicht eindeutig prüfbar und deshalb nicht mit Adminrechten (auch mit {1})", which, which == "cmd" ? "/d" : "-NoProfile");
         }
 
         /// <summary>Wie oft steht die Shell (Name, auch mit Pfad und .exe) an einer Stelle, an der ein Befehl beginnt?</summary>
@@ -668,15 +842,15 @@ namespace MonitorDimmer
                 try
                 {
                     bool missing;
-                    if (!SafeToTouch(f, out missing)) return Texte.German(TextId.ResSealScriptNetwork, name);
+                    if (!SafeToTouch(f, out missing)) return L.De("Skript {0} liegt im Netzwerk oder hinter einer Verknüpfung und wird nicht geprüft", name);
                     if (missing || !File.Exists(f)) continue;
                     // einmal öffnen und beim Lesen begrenzen (nicht erst die Größe prüfen und dann neu öffnen)
                     string text = ReadLimited(f, ScriptLimit);
-                    if (text == null) return Texte.German(TextId.ResSealScriptTooLarge, name);
+                    if (text == null) return L.De("Skript {0} ist zu groß für die Prüfung (höchstens 1 MB)", name);
                     if (ext == ".ps1")
                     {
                         string r = Ps1Script(text);
-                        if (r != null) return Texte.German(TextId.ResSealScriptReason, name, r);
+                        if (r != null) return L.De("Skript {0}, {1}", name, r);
                         continue;
                     }
                     int n = 0, first = 0;
@@ -693,16 +867,16 @@ namespace MonitorDimmer
                         logical.Append(line);
                         string r = BatLine(logical.ToString());
                         logical.Clear();
-                        if (r != null) return Texte.German(TextId.ResSealScriptLine, name, first, r);
+                        if (r != null) return L.De("Skript {0}, Zeile {1}: {2}", name, first, r);
                     }
                     if (logical.Length > 0)
                     {
                         string r = BatLine(logical.ToString());
-                        if (r != null) return Texte.German(TextId.ResSealScriptLine, name, first, r);
+                        if (r != null) return L.De("Skript {0}, Zeile {1}: {2}", name, first, r);
                     }
                 }
-                catch (RegexMatchTimeoutException) { return Texte.German(TextId.ResSealScriptColon, name, RxTimeoutReason); }
-                catch (Exception ex) { return Texte.German(TextId.ResSealScriptUncheckable, name, ex.Message); }
+                catch (RegexMatchTimeoutException) { return L.De("Skript {0}: {1}", name, RxTimeoutReason); }
+                catch (Exception ex) { return L.De("Skript {0} nicht prüfbar ({1})", name, ex.Message); }
             }
             return null;
         }
@@ -719,7 +893,7 @@ namespace MonitorDimmer
             if (r != null) return r;
             // Eine Variable mit Shell-Namen kann später als Befehl laufen (%x% -Command …) – das sieht die Prüfung nicht
             if (Regex.IsMatch(first, @"^set(\s|/)", RegexOptions.None, RxTimeout) && (ShellName.IsMatch(first) || first.Contains("comspec")))
-                return Texte.German(TextId.ResSealShellVar);
+                return "nennt eine Shell in einer Variablen – ein späterer Aufruf darüber ist nicht eindeutig prüfbar (Aufruf bitte direkt mit -NoProfile bzw. cmd /d schreiben)";
             return null;
         }
 
@@ -792,7 +966,7 @@ namespace MonitorDimmer
         {
             System.Reflection.Assembly sma;
             try { sma = System.Reflection.Assembly.Load("System.Management.Automation, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35"); }
-            catch (Exception ex) { return Texte.German(TextId.ResSealNoParser, ex.Message); }
+            catch (Exception ex) { return L.De("nicht prüfbar: PowerShell-Parser nicht verfügbar ({0})", ex.Message); }
             Type parser = sma.GetType("System.Management.Automation.Language.Parser", true);
             Type astType = sma.GetType("System.Management.Automation.Language.Ast", true);
             var parse = parser.GetMethods().First(m => m.Name == "ParseInput" && m.GetParameters().Length == 3);
@@ -800,7 +974,7 @@ namespace MonitorDimmer
             object root = parse.Invoke(null, args);
             var errors = args[2] as Array;
             if (errors != null && errors.Length > 0)
-                return Texte.German(TextId.ResSealLine, AstLine(errors.GetValue(0)), Texte.German(TextId.ResSealParseError, Prop(errors.GetValue(0), "Message") ?? ""));
+                return L.De("Zeile {0}: {1}", AstLine(errors.GetValue(0)), L.De("Skript ist fehlerhaft und deshalb nicht eindeutig prüfbar ({0})", Prop(errors.GetValue(0), "Message") ?? ""));
 
             Type funcType = typeof(Func<,>).MakeGenericType(astType, typeof(bool));
             Delegate predicate = Delegate.CreateDelegate(funcType, typeof(ActionSeal).GetMethod("AnyAst", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static));
@@ -821,14 +995,14 @@ namespace MonitorDimmer
                     accounted.Add(elements[0]);
                     var list = ElementArgs(elements.Skip(1));
                     string r = shell == "cmd" ? CmdArgs(list) : PsArgs(list);
-                    if (r != null) return Texte.German(TextId.ResSealLine, line, Texte.German(TextId.ResSealBadCall, shell == "cmd" ? "cmd" : "PowerShell", r));
+                    if (r != null) return L.De("Zeile {0}: {1}", line, L.De("{0}-Aufruf nicht in Ordnung – {1}", shell == "cmd" ? "cmd" : "PowerShell", r));
                     continue;
                 }
                 string lower = (cmdName ?? "").ToLowerInvariant();
                 if (lower == "start-process" || lower == "saps" || lower == "start")
                 {
                     string r = StartProcess(elements, accounted);
-                    if (r != null) return Texte.German(TextId.ResSealLine, line, Texte.German(TextId.ResSealStartProcess, r));
+                    if (r != null) return L.De("Zeile {0}: {1}", line, L.De("Start-Process – {0}", r));
                 }
             }
 
@@ -843,7 +1017,7 @@ namespace MonitorDimmer
                 bool mentions = ShellName.IsMatch(value) || value.Contains("comspec") || (k == "VariableExpressionAst" && value.Contains("pshome"));
                 if (!mentions || InsideAccounted(a, accounted)) continue;
                 if (Harmless(a)) continue;
-                return Texte.German(TextId.ResSealLine, AstLine(a), Texte.German(TextId.ResSealShellMention, Shorten(AstText(a))));
+                return L.De("Zeile {0}: {1}", AstLine(a), L.De("nennt eine Shell („{0}“), ohne dass ein prüfbarer Aufruf erkennbar ist (z. B. Variable, Invoke-Expression, [Diagnostics.Process] oder Inhalt eines Shell-Befehls) – nicht eindeutig prüfbar. Aufruf bitte direkt bzw. mit Start-Process und festen Argumenten schreiben.", Shorten(AstText(a))));
             }
             return null;
         }
@@ -920,16 +1094,16 @@ namespace MonitorDimmer
             for (int i = 0; i < args.Count; i++)
             {
                 // berechneter Wert: erst nach -NoProfile unbedenklich (dann ist er Skriptargument oder dessen Teil)
-                if (args[i] == null) return noProfile ? null : Texte.German(TextId.ResSealPsComputed);
+                if (args[i] == null) return noProfile ? null : "Startoptionen werden zur Laufzeit berechnet – -NoProfile muss davor fest im Skript stehen";
                 string l = args[i].ToLowerInvariant();
                 if (l.StartsWith("/")) l = "-" + l.Substring(1);
                 if (ValueSwitches.Contains(l)) { i++; continue; }
                 if (l.Length >= 4 && l.StartsWith("-") && "noprofile".StartsWith(l.Substring(1))) { noProfile = true; continue; }
                 bool scriptStart = !l.StartsWith("-") || l == "-c" || l == "-e" || l == "-ec" || l == "-f" ||
                     (l.Length >= 3 && ("-command".StartsWith(l) || "-file".StartsWith(l) || "-encodedcommand".StartsWith(l)));
-                if (scriptStart) return noProfile ? null : Texte.German(TextId.ResSealPsMissingBefore, Shorten(args[i]));
+                if (scriptStart) return noProfile ? null : L.De("-NoProfile fehlt vor dem Skriptargument (\"{0}\")", Shorten(args[i]));
             }
-            return noProfile ? null : Texte.German(TextId.ResSealPsMissingInteractive);
+            return noProfile ? null : "-NoProfile fehlt (interaktive PowerShell)";
         }
 
         /// <summary>cmd: /d muss vor /c, /k bzw. /r stehen.</summary>
@@ -938,13 +1112,13 @@ namespace MonitorDimmer
             bool d = false;
             foreach (string a in args)
             {
-                if (a == null) return d ? null : Texte.German(TextId.ResSealCmdComputed);
+                if (a == null) return d ? null : "Optionen werden zur Laufzeit berechnet – /d muss davor fest im Skript stehen";
                 string l = a.ToLowerInvariant();
                 if (l == "/d") { d = true; continue; }
-                if (l == "/c" || l == "/k" || l == "/r") return d ? null : Texte.German(TextId.ResSealCmdMissingBefore, a);
+                if (l == "/c" || l == "/k" || l == "/r") return d ? null : L.De("/d fehlt vor {0}", a);
                 if (!l.StartsWith("/")) break;
             }
-            return d ? null : Texte.German(TextId.ResSealCmdMissing);
+            return d ? null : "/d fehlt";
         }
 
         /// <summary>
@@ -1068,12 +1242,12 @@ namespace MonitorDimmer
 
             public static SealFileException TooLarge(string name, string limit)
             {
-                return new SealFileException(Texte.German(TextId.ResSealFileTooLarge, name, limit));
+                return new SealFileException(L.De("Die Datei „{0}“ ist zu groß für die Prüfung (höchstens {1}) und damit nicht prüfbar.", name, limit));
             }
 
             public static SealFileException Unreadable(string name, string reason)
             {
-                return new SealFileException(Texte.German(TextId.ResSealFileUnreadable, name, reason));
+                return new SealFileException(L.De("Die Datei „{0}“ lässt sich nicht lesen ({1}) und ist damit nicht prüfbar.", name, reason));
             }
         }
 
@@ -1183,9 +1357,9 @@ namespace MonitorDimmer
         {
             bool missing;
             if (!SafeToTouch(file, out missing))
-                return Texte.German(TextId.ResSealFileNetwork, file);
+                return L.De("„{0}“ liegt im Netzwerk oder hinter einer Verknüpfung (z. B. OneDrive). Mit Administratorrechten startet Monitor Dimmer nur Skripte und Programme aus geschützten lokalen Ordnern (z. B. unter „Programme“) und liest Dateien im Netzwerk oder hinter Verknüpfungen nicht von selbst.", file);
             string dir = Path.GetDirectoryName(file) ?? file;
-            return Texte.German(TextId.ResSealFileUnprotected, file, dir);
+            return L.De("„{0}“ liegt in einem Ordner, in den auch Programme ohne Administratorrechte schreiben dürfen. Mit Administratorrechten startet Monitor Dimmer nur Skripte und Programme aus geschützten Ordnern (z. B. unter „Programme“). Ordner schützen (Eingabeaufforderung als Administrator): icacls \"{1}\" /setowner *S-1-5-32-544 /T  und  icacls \"{1}\" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-11:(OI)(CI)RX", file, dir);
         }
 
         /// <summary>

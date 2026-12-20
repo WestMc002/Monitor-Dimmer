@@ -39,7 +39,9 @@ and English. By default the Windows display language decides (German for
 "de", otherwise English). To set it permanently: "General" page > Language in
 the window ("Automatic", "Deutsch", "English"). The choice applies after
 "Save" and is stored in the configuration
-as <Language> ("", "DE" or "EN"). The manual opens in the selected language
+as <Language> ("" for automatic, otherwise the code, e.g. "de" or "en";
+older values "DE"/"EN" are still read). More languages are added when someone
+contributes a translation; texts missing there appear in English. The manual opens in the selected language
 (Liesmich.txt or Readme.txt).
 Messages and results of actions (also "Test now" and the reasons from the
 script check) appear in the selected language. The log (text file, written in
@@ -355,9 +357,17 @@ however, is under %LOCALAPPDATA% and can be changed by any program. Therefore:
   run command) and old .bat scripts only run with administrator rights once
   they are confirmed: when saving under "Actions", Monitor Dimmer stores a
   check value under HKLM\SOFTWARE\Monitor Dimmer (writable only with
-  administrator rights; without them Windows asks once). If the
-  configuration was changed outside Monitor Dimmer since then, these actions
-  are skipped and a notification appears; clicking it opens "Actions" to
+  administrator rights; without them Windows asks once). Before that, a
+  prompt shows all affected actions and old scripts in full (long lists in
+  parts of 12, default "No"); exactly the state shown is confirmed. If a
+  called file changes during the prompt, Monitor Dimmer asks again. Once
+  confirmed, actions stay subject to confirmation even if they are later
+  saved without administrator rights (Windows then asks for administrator
+  rights when saving). If the configuration was changed outside Monitor
+  Dimmer since then, these actions are skipped and a notification appears;
+  it names what changed (the action settings or a called file; for this,
+  Monitor Dimmer also stores shortened partial check values, no contents,
+  from the first confirmation with 2.102). Clicking it opens "Actions" to
   check and save.
   The check value also covers the content of the files an action calls. If
   such a file cannot be read (e.g. locked, currently open for writing in

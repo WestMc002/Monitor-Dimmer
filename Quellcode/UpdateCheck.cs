@@ -50,7 +50,7 @@ namespace MonitorDimmer
     /// </summary>
     internal static class Updater
     {
-        public static string PostponedText { get { return Texte.Get(TextId.UpdPostponed); } }
+        public static string PostponedText { get { return L.T("Es laufen noch Aktionen oder Skripte – das Update wurde verschoben. Es wurde nichts verändert."); } }
         public const string Repository = "WestMc002/Monitor-Dimmer";
         public const string ReleasesPage = "https://github.com/" + Repository + "/releases";
         /// <summary>Arbeitsordner (Temp des Benutzers) für Download und Ergebnis.</summary>
@@ -69,10 +69,10 @@ namespace MonitorDimmer
         static string UserAgent { get { return "Monitor-Dimmer/" + AppInfo.Version; } }
 
         /// <summary>Kein Fehler: /releases/latest liefert 404 – es gibt nur Vorabversionen (oder noch gar nichts).</summary>
-        public static string NoRelease { get { return Texte.Get(TextId.UpdOnlyPrerelease); } }
+        public static string NoRelease { get { return L.T("Nur Vorabversionen"); } }
 
         /// <summary>Kein passendes ZIP im Release: dann nur die Release-Seite.</summary>
-        public static string NoZip { get { return Texte.Get(TextId.UpdNoZip); } }
+        public static string NoZip { get { return L.T("Im Release ist keine passende ZIP-Datei."); } }
 
         /// <summary>Kurzmeldung für das Info-Fenster, technischer Originaltext in Data["Detail"] (für „Details“).</summary>
         static Exception Brief(string brief, string detail)
@@ -114,11 +114,11 @@ namespace MonitorDimmer
                 // feste Kurzmeldung, technischer Originaltext für „Details“
                 string original = ex.Message;
                 if (ex.InnerException != null && ex.InnerException.Message != ex.Message) original += "\r\n" + ex.InnerException.Message;
-                string brief = Texte.Get(TextId.UpdUnreachable);
-                if (http != null && (int)http.StatusCode == 403) brief = Texte.Get(TextId.UpdTooManyRequests);
+                string brief = L.T("Nicht erreichbar.");
+                if (http != null && (int)http.StatusCode == 403) brief = L.T("Zu viele Anfragen.");
                 else if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ProxyNameResolutionFailure ||
-                         ex.Status == WebExceptionStatus.ConnectFailure) brief = Texte.Get(TextId.UpdNoConnection);
-                else if (ex.Status == WebExceptionStatus.Timeout) brief = Texte.Get(TextId.UpdNoAnswer);
+                         ex.Status == WebExceptionStatus.ConnectFailure) brief = L.T("Keine Verbindung.");
+                else if (ex.Status == WebExceptionStatus.Timeout) brief = L.T("Keine Antwort.");
                 throw Brief(brief, original);
             }
             catch (IOException ex)
@@ -130,14 +130,14 @@ namespace MonitorDimmer
             Dictionary<string, object> data;
             try { data = MiniJson.Parse(json) as Dictionary<string, object>; }
             catch { data = null; }
-            if (data == null) throw Brief(Texte.Get(TextId.UpdUnreadable), null); // ohne „Details“
+            if (data == null) throw Brief(L.T("Antwort unlesbar."), null); // ohne „Details“
             ReleaseInfo info = new ReleaseInfo();
             info.PageUrl = ReleasesPage;
             object value;
             string tag = data.TryGetValue("tag_name", out value) && value != null ? Convert.ToString(value).Trim() : "";
             if (tag.StartsWith("v", StringComparison.OrdinalIgnoreCase)) tag = tag.Substring(1);
             Version parsed;
-            if (tag.Length == 0 || !System.Version.TryParse(tag, out parsed)) throw Brief(Texte.Get(TextId.UpdUnreadable), null);
+            if (tag.Length == 0 || !System.Version.TryParse(tag, out parsed)) throw Brief(L.T("Antwort unlesbar."), null);
             info.Version = tag;
             if (data.TryGetValue("html_url", out value) && value != null)
             {
@@ -178,7 +178,7 @@ namespace MonitorDimmer
             // den privaten Schlüssel keine passende Signatur erzeugen.
             if (manifestUrl == null)
             {
-                info.Problem = Texte.Get(TextId.UpdNotSigned);
+                info.Problem = L.T("Nicht signiert.");
                 info.ProblemDetail = "Im Release fehlt die Signatur (" + wantedManifest + "). Monitor Dimmer installiert nur signierte Updates.";
                 return info;
             }
@@ -186,7 +186,7 @@ namespace MonitorDimmer
             try { manifest = DownloadSmall(manifestUrl, 8192); }
             catch (Exception ex)
             {
-                info.Problem = Texte.Get(TextId.UpdSigUnreadable);
+                info.Problem = L.T("Signatur nicht lesbar.");
                 info.ProblemDetail = "Die Signatur konnte nicht geladen werden: " + ex.Message;
                 return info;
             }
@@ -230,7 +230,7 @@ namespace MonitorDimmer
         {
             sha = null;
             detail = null;
-            string Invalid = Texte.Get(TextId.UpdSigInvalid);
+            string Invalid = L.T("Signatur ungültig.");
             byte[] marker = Encoding.ASCII.GetBytes("\nSignatur=");
             int at = IndexOf(data, marker);
             if (at < 0) { detail = "Im Manifest fehlt die Zeile „Signatur=“."; return Invalid; }
@@ -315,7 +315,7 @@ namespace MonitorDimmer
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception(Texte.Get(TextId.UpdAnswerTooLarge));
+                    if (ms.Length > max) throw new Exception(L.T("Antwort zu groß."));
                 }
                 return ms.ToArray();
             }
@@ -333,7 +333,7 @@ namespace MonitorDimmer
             {
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                 {
-                    if (response.ContentLength > max) throw new Exception(Texte.Get(TextId.UpdLargerThanExpected));
+                    if (response.ContentLength > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
                     long expected = response.ContentLength > 0 ? response.ContentLength : max;
                     using (Stream stream = response.GetResponseStream())
                     using (FileStream fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
@@ -344,7 +344,7 @@ namespace MonitorDimmer
                         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                         {
                             total += n;
-                            if (total > max) throw new Exception(Texte.Get(TextId.UpdLargerThanExpected));
+                            if (total > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
                             fs.Write(buffer, 0, n);
                             int percent = (int)Math.Min(100, total * 100 / Math.Max(1, expected));
                             if (progress != null && percent != last) { last = percent; progress(percent); }
@@ -375,7 +375,7 @@ namespace MonitorDimmer
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception(Texte.Get(TextId.UpdFileTooLarge));
+                    if (ms.Length > max) throw new Exception(L.T("Die Datei ist zu groß."));
                 }
                 return ms.ToArray();
             }
@@ -397,7 +397,7 @@ namespace MonitorDimmer
         public static string InstallBlocker()
         {
             if (InProjectFolder)
-                return Texte.Get(TextId.UpdProjectFolder);
+                return L.T("Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.");
             if (PendingRestore() != null) return PendingText;
             return null;
         }
@@ -472,7 +472,7 @@ namespace MonitorDimmer
         }
 
         static int busy;
-        public static string Running { get { return Texte.Get(TextId.UpdRunning); } }
+        public static string Running { get { return L.T("Ein Update läuft bereits."); } }
 
         /// <summary>
         /// Wird unmittelbar vor dem Start des Update-Skripts aufgerufen (im Hintergrund); false = es läuft noch
@@ -561,7 +561,7 @@ namespace MonitorDimmer
             long limit = MaxZip;
             if (release.ZipSize > 0)
             {
-                if (release.ZipSize > MaxZip) throw new Exception(Texte.Get(TextId.UpdUnusuallyLarge));
+                if (release.ZipSize > MaxZip) throw new Exception(L.T("Das Update ist ungewöhnlich groß und wird nicht geladen."));
                 limit = release.ZipSize;
             }
             DownloadLimited(release.ZipUrl, zip, limit, progress);
@@ -569,13 +569,13 @@ namespace MonitorDimmer
             if (release.ZipSize > 0 && zipLength != release.ZipSize)
             {
                 try { File.Delete(zip); } catch { }
-                throw new Exception(Texte.Get(TextId.UpdDownloadIncomplete));
+                throw new Exception(L.T("Download unvollständig."));
             }
             string hash = Sha256Of(zip);
             if (!string.Equals(hash, release.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Delete(zip); } catch { }
-                throw Brief(Texte.Get(TextId.UpdDownloadDamaged), "Die Prüfsumme (SHA-256) der heruntergeladenen Datei stimmt nicht mit dem signierten Manifest überein.\r\n" +
+                throw Brief(L.T("Download beschädigt."), "Die Prüfsumme (SHA-256) der heruntergeladenen Datei stimmt nicht mit dem signierten Manifest überein.\r\n" +
                                                     "Erwartet: " + release.Sha256 + "\r\nErhalten: " + hash);
             }
             string logFile = LogFor(attemptId);
@@ -656,7 +656,7 @@ namespace MonitorDimmer
             string startFile = StartFileFor(attemptId), readyFile = ReadyFileFor(attemptId);
             string releaseFile = ReleaseFileFor(attemptId), ackFile = AckFileFor(attemptId);
             foreach (string f in new string[] { startFile, readyFile, releaseFile, ackFile }) try { File.Delete(f); } catch { }
-            string failed = Texte.Get(what == "Update" ? TextId.UpdNotStarted : TextId.RepairNotStarted);
+            string failed = L.T(what == "Update" ? "Update nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert." : "Wiederherstellung nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.");
             Process helper = StartRestartHelper(pid, attempt, exe, work, attemptId, startFile, readyFile, ackFile, helperLog, tray, false);
             DateTime until = DateTime.UtcNow.AddSeconds(20);
             while (!File.Exists(readyFile))
@@ -676,7 +676,7 @@ namespace MonitorDimmer
             catch (System.ComponentModel.Win32Exception ex)
             {
                 WriteStartFile(startFile, "ABBRUCH");
-                if (ex.NativeErrorCode == 1223) throw new Exception(Texte.Get(what == "Update" ? TextId.UpdCancelledUac : TextId.RepairCancelledUac));
+                if (ex.NativeErrorCode == 1223) throw new Exception(L.T(what == "Update" ? "Update abgebrochen (Administratorrechte nicht erteilt)." : "Wiederherstellung abgebrochen (Administratorrechte nicht erteilt)."));
                 throw;
             }
             catch { WriteStartFile(startFile, "ABBRUCH"); throw; }
@@ -717,7 +717,7 @@ namespace MonitorDimmer
         static void StartAsAdmin(ProcessStartInfo start, int pid, string attempt, string exe, string work, string attemptId,
                                  string what, bool tray)
         {
-            string failed = Texte.Get(what == "Update" ? TextId.UpdNotStarted : TextId.RepairNotStarted);
+            string failed = L.T(what == "Update" ? "Update nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert." : "Wiederherstellung nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.");
             Process helper = StartRestartHelper(pid, attempt, exe, work, attemptId, "", "", "", "", tray, true);
             Process script = null;
             bool ok = false;
@@ -838,7 +838,7 @@ namespace MonitorDimmer
         const string PendingMarker = "Wiederherstellung-offen";
 
         /// <summary>Kurzmeldung für Anwender: Ein Update wurde nicht abgeschlossen (Technisches steht im Fehlerprotokoll).</summary>
-        public static string PendingText { get { return Texte.Get(TextId.UpdPending); } }
+        public static string PendingText { get { return L.T("Das letzte Update wurde nicht abgeschlossen."); } }
 
         /// <summary>
         /// Arbeitsordner eines nicht abgeschlossenen Updates für dieses Installationsziel (null = keiner). Nur lesend:
@@ -1164,13 +1164,13 @@ namespace MonitorDimmer
             {
                 ErrorLog("Wiederherstellung nicht möglich: Journal ohne Prüfsummen (älteres Format).");
                 if (MessageBox.Show(owner,
-                    PendingText + "\n\n" + Texte.Get(TextId.RepairUnsafe),
+                    PendingText + "\n\n" + L.T("Die vorherige Version lässt sich nicht sicher wiederherstellen. Bitte Monitor Dimmer neu installieren: das signierte Paket von der Download-Seite herunterladen und die EXE ersetzen.\n\nDownload-Seite jetzt öffnen?"),
                     "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                     UserStarter.OpenUrl(ReleasesPage);
                 return false;
             }
             if (MessageBox.Show(owner,
-                PendingText + "\n\n" + Texte.Get(TextId.RepairConfirm),
+                PendingText + "\n\n" + L.T("Monitor Dimmer stellt jetzt die vorherige Version wieder her und startet danach neu.\n\nJetzt wiederherstellen?"),
                 "Update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return false;
             try { Repair(dir, tray); return true; }
             catch (Exception ex)
@@ -1184,7 +1184,7 @@ namespace MonitorDimmer
         static void Repair(string dir, bool tray)
         {
             // im Projektordner (Erstellen.bat neben der EXE) wird nichts zurückgesetzt – das Skript prüft es ebenso
-            if (InProjectFolder) throw new Exception(Texte.Get(TextId.RepairProjectFolder));
+            if (InProjectFolder) throw new Exception(L.T("Im Projektordner wird nichts wiederhergestellt – dort entsteht die EXE beim Erstellen."));
             string data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
             bool protectedDir = string.Equals(Path.GetDirectoryName(dir), data, StringComparison.OrdinalIgnoreCase);
             string exe = Application.ExecutablePath;
@@ -1193,8 +1193,8 @@ namespace MonitorDimmer
             // könnte sie verändert haben); dort hat das Update ohne Adminrechte gearbeitet, also reichen sie auch jetzt.
             // Läuft Monitor Dimmer selbst erhöht, repariert es deshalb nur geschützte Arbeitsordner (Abweichung Monitor Dimmer).
             if (!protectedDir && (admin || !CanWrite(Path.GetDirectoryName(exe))))
-                throw new Exception(Texte.Get(admin ? TextId.RepairNotAsAdmin : TextId.RepairNotPossible));
-            if (protectedDir && !IsProtectedWork(dir)) throw new Exception(Texte.Get(TextId.RepairNotPossible));
+                throw new Exception(L.T(admin ? "Die vorherige Version lässt sich mit Administratorrechten nicht wiederherstellen. Bitte Monitor Dimmer einmal normal starten und dann aktualisieren." : "Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte Monitor Dimmer neu herunterladen."));
+            if (protectedDir && !IsProtectedWork(dir)) throw new Exception(L.T("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte Monitor Dimmer neu herunterladen."));
             bool elevated = protectedDir;
             string attemptId = Guid.NewGuid().ToString("N");
             int pid = Process.GetCurrentProcess().Id;
@@ -1287,10 +1287,10 @@ namespace MonitorDimmer
         {
             string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string ps = Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe");
-            if (!File.Exists(ps)) throw new Exception(Texte.Get(TextId.UpdNoPowerShell));
+            if (!File.Exists(ps)) throw new Exception(L.T("Windows PowerShell wurde nicht gefunden."));
             string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
                                Convert.ToBase64String(Encoding.Unicode.GetBytes(Compact(script)));
-            if (arguments.Length > 32000) throw new Exception(Texte.Get(TextId.UpdScriptTooLong));
+            if (arguments.Length > 32000) throw new Exception(L.T("Das Update-Skript ist zu lang."));
             ProcessStartInfo start = new ProcessStartInfo(ps, arguments);
             start.UseShellExecute = true;
             start.WindowStyle = ProcessWindowStyle.Hidden;
@@ -1317,7 +1317,7 @@ namespace MonitorDimmer
             sb.Append('$').Append(name).Append(" = '");
             foreach (char c in value ?? "")
             {
-                if (c == '\n' || c == '\r') throw new Exception(Texte.Get(TextId.UpdBadPath));
+                if (c == '\n' || c == '\r') throw new Exception(L.T("Ungültiger Pfad für das Update."));
                 sb.Append(c);
                 // PowerShell nimmt auch typografische einfache Anführungszeichen als Begrenzer: verdoppeln
                 if (c == '\'' || c == '‘' || c == '’' || c == '‚' || c == '‛') sb.Append(c);
@@ -2545,10 +2545,10 @@ else { Start-Program $false }
         public static UpdateStatus FromError(Exception ex)
         {
             if (ex.Data.Contains("Prerelease"))
-                return new UpdateStatus(UpdateKind.Unknown, Texte.Get(TextId.UpdOnlyPrerelease), Texte.Get(TextId.UpdNoFinalVersion));
+                return new UpdateStatus(UpdateKind.Unknown, L.T("Nur Vorabversionen"), L.T("Noch keine fertige Version."));
             if (ex.Data.Contains("Detail"))
-                return new UpdateStatus(UpdateKind.Failed, Texte.Get(TextId.UpdCheckImpossible), ex.Message) { More = ex.Data["Detail"] as string ?? "" };
-            return new UpdateStatus(UpdateKind.Failed, Texte.Get(TextId.UpdCheckImpossible), "") { More = ex.Message };
+                return new UpdateStatus(UpdateKind.Failed, L.T("Prüfung nicht möglich"), ex.Message) { More = ex.Data["Detail"] as string ?? "" };
+            return new UpdateStatus(UpdateKind.Failed, L.T("Prüfung nicht möglich"), "") { More = ex.Message };
         }
     }
 
@@ -2610,9 +2610,9 @@ else { Start-Program $false }
             k = scale;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Font = new Font("Segoe UI Semibold", 9.5f);
-            Install = new ModernButton(Texte.Get(TextId.UpdateNow), MenuHelper.Download, true, k) { Margin = Padding.Empty };
-            Page = new ModernButton(Texte.Get(TextId.ReleasePage), MenuHelper.Link, false, k) { Margin = Padding.Empty };
-            Later = new ModernButton(Texte.Get(TextId.Later), '\0', false, k) { Margin = Padding.Empty };
+            Install = new ModernButton(L.T("Jetzt aktualisieren"), MenuHelper.Download, true, k) { Margin = Padding.Empty };
+            Page = new ModernButton(L.T("Release-Seite"), MenuHelper.Link, false, k) { Margin = Padding.Empty };
+            Later = new ModernButton(L.T("Später"), '\0', false, k) { Margin = Padding.Empty };
             foreach (var b in new[] { Install, Page, Later })
             {
                 b.HeightUnits = 32;

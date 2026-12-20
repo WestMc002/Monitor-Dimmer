@@ -13,7 +13,8 @@ namespace MonitorDimmer
     /// <summary>Werte der Seite „Allgemein“ (beim Öffnen bzw. zum Speichern).</summary>
     internal sealed class SettingsValues
     {
-        public UiLanguage Language;
+        /// <summary>Sprache: Code (z. B. „de“, „en“) oder L.AutoSetting.</summary>
+        public string Language;
         public bool Autostart;
         /// <summary>„Mit Windows starten“ wurde auf der Seite umgeschaltet (nur dann beim Speichern übernehmen).</summary>
         public bool AutostartChanged;
@@ -42,7 +43,7 @@ namespace MonitorDimmer
         private int _rowUnits;
         private readonly ModernCheck _autostart, _smooth, _check, _auto;
         private readonly bool _autostartWas;
-        private UiLanguage _selected;
+        private string _selected;
         private readonly string _initial;
         private bool _arranging;
 
@@ -61,7 +62,7 @@ namespace MonitorDimmer
 
         public SettingsForm(SettingsValues values, Icon icon)
         {
-            Text = "Monitor Dimmer - " + Texte.Get(TextId.PageGeneral);
+            Text = "Monitor Dimmer - " + L.T("Allgemein");
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.Manual;
             BackColor = Ui.Back;
@@ -69,14 +70,14 @@ namespace MonitorDimmer
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
             ClientSize = new Size(S(980), S(680));
 
-            var head = new HeaderPanel(Texte.Get(TextId.PageGeneral), Texte.Get(TextId.GeneralSubtitle), k);
+            var head = new HeaderPanel(L.T("Allgemein"), L.T("Sprache, Start, Dimmen, Darstellung, Fenster und Updates"), k);
             _body = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back, AutoScroll = true };
             _body.AutoScrollMargin = new Size(0, S(16)); // Abstand unter der letzten Karte
 
             // ---------- Allgemein ----------
-            var general = NewCard(Texte.Get(TextId.CardGeneral));
-            _selected = values.Language;
-            _language = new ModernButton(Texte.LanguageName(_selected), '\0', false, k)
+            var general = NewCard(L.T("Allgemein"));
+            _selected = L.ParseSetting(values.Language);
+            _language = new ModernButton(L.SettingName(_selected), '\0', false, k)
             {
                 Chevron = true,
                 MinWidthUnits = 180,
@@ -85,21 +86,21 @@ namespace MonitorDimmer
                 Margin = Padding.Empty
             };
             _language.UpdateSize();
-            _language.AccessibleName = Texte.Get(TextId.LanguageChoose);
+            _language.AccessibleName = L.T("Sprache wählen");
             _language.Click += (s, e) => ShowLanguageMenu();
-            AddRow(general, Texte.Get(TextId.Language), Texte.Get(TextId.LanguageHint), _language);
+            AddRow(general, L.T("Sprache"), L.T("„Automatisch“ richtet sich nach der Anzeigesprache von Windows."), _language);
 
             // ---------- Start und Hintergrund ----------
-            var start = NewCard(Texte.Get(TextId.CardStart));
-            _autostart = Switch(start, Texte.Get(TextId.StartWithWindows), Texte.Get(TextId.StartWithWindowsHint), values.Autostart);
+            var start = NewCard(L.T("Start und Hintergrund"));
+            _autostart = Switch(start, L.T("Mit Windows starten"), L.T("Startet bei der Anmeldung mit Administratorrechten über die Aufgabenplanung (nur aus einem geschützten Ordner, z. B. unter „Programme“)."), values.Autostart);
             _autostartWas = values.Autostart;
 
             // ---------- Dimmen (Fachkarte) ----------
-            var dimming = NewCard(Texte.Get(TextId.CardDimming));
-            _smooth = Switch(dimming, Texte.Get(TextId.SmoothTransition), Texte.Get(TextId.SmoothTransitionHint), values.Smooth);
+            var dimming = NewCard(L.T("Dimmen"));
+            _smooth = Switch(dimming, L.T("Sanft überblenden"), L.T("Ändert die Helligkeit beim Profilwechsel in mehreren Schritten, statt zu springen."), values.Smooth);
 
             // ---------- Darstellung (Fachkarte, ab 2.97): Zeilenhöhe der Hauptlisten ----------
-            var display = NewCard(Texte.Get(TextId.CardDisplay));
+            var display = NewCard(L.T("Darstellung"));
             _rowUnits = values.RowUnits == 24 || values.RowUnits == 40 || values.RowUnits == 48 ? values.RowUnits : 44;
             _rowHeight = new ModernButton(RowName(_rowUnits), '\0', false, k)
             {
@@ -110,26 +111,26 @@ namespace MonitorDimmer
                 Margin = Padding.Empty
             };
             _rowHeight.UpdateSize();
-            _rowHeight.AccessibleName = Texte.Get(TextId.RowHeightTitle);
+            _rowHeight.AccessibleName = L.T("Zeilenhöhe");
             _rowHeight.Click += (s, e) => ShowRowHeightMenu();
-            AddRow(display, Texte.Get(TextId.RowHeightTitle), Texte.Get(TextId.RowHeightHint), _rowHeight);
+            AddRow(display, L.T("Zeilenhöhe"), L.T("Höhe der Zeilen in den Listen Aktionen, Spieleliste und Tastenkürzel."), _rowHeight);
 
             // ---------- Fenster ----------
-            var window = NewCard(Texte.Get(TextId.CardWindow));
-            ActionRow(window, Texte.Get(TextId.DefaultSizeTitle), Texte.Get(TextId.DefaultSizeHint), Texte.Get(TextId.RestoreButton), MenuHelper.ResetSize, () => ResetSize);
+            var window = NewCard(L.T("Fenster"));
+            ActionRow(window, L.T("Standardgröße wiederherstellen"), L.T("Setzt Größe und Bildschirm des Fensters auf den Ausgangszustand zurück."), L.T("Wiederherstellen"), MenuHelper.ResetSize, () => ResetSize);
 
             // ---------- Updates ----------
-            var updates = NewCard(Texte.Get(TextId.Updates));
-            _check = Switch(updates, Texte.Get(TextId.AutoCheck), Texte.Get(TextId.AutoCheckHint), values.UpdateCheck);
-            _auto = Switch(updates, Texte.Get(TextId.AutoUpdate), Texte.Get(TextId.AutoUpdateTip), values.UpdateCheck && values.UpdateAutoInstall);
+            var updates = NewCard(L.T("Updates"));
+            _check = Switch(updates, L.T("Automatisch prüfen"), L.T("Kurz nach jedem Start und alle 6 Stunden auf GitHub nach einer neuen Version sehen."), values.UpdateCheck);
+            _auto = Switch(updates, L.T("Automatisch aktualisieren"), L.T("Eine neue Version ohne Rückfrage installieren, sobald Monitor Dimmer nicht beschäftigt ist. Monitor Dimmer startet danach von selbst neu (im Infobereich, wenn das Fenster vorher zu war)."), values.UpdateCheck && values.UpdateAutoInstall);
             // abhängiger Schalter: sofort sichtbar, übernommen erst beim Speichern
             _check.CheckedChanged += (s, e) => { _auto.Enabled = _check.Checked; if (!_check.Checked) _auto.Checked = false; };
             _auto.Enabled = _check.Checked;
 
             // ---------- Sichern und Wiederherstellen ----------
-            var backup = NewCard(Texte.Get(TextId.CardBackup));
-            ActionRow(backup, Texte.Get(TextId.Backups), Texte.Get(TextId.BackupsHint), Texte.Get(TextId.OpenButton), MenuHelper.History, () => OpenBackups);
-            ActionRow(backup, Texte.Get(TextId.DataFolderTitle), Texte.Get(TextId.DataFolderHint), Texte.Get(TextId.OpenButton), MenuHelper.Folder, () => OpenDataFolder);
+            var backup = NewCard(L.T("Sichern und Wiederherstellen"));
+            ActionRow(backup, L.T("Sicherungen"), L.T("Vor jedem Speichern wird die Konfiguration mit Versionen gesichert."), L.T("Öffnen"), MenuHelper.History, () => OpenBackups);
+            ActionRow(backup, L.T("Datenordner"), L.T("Konfiguration, Sicherungen und Protokoll unter %LOCALAPPDATA%\\Monitor Dimmer."), L.T("Öffnen"), MenuHelper.Folder, () => OpenDataFolder);
 
             foreach (var c in _cards) _body.Controls.Add(c);
             Controls.Add(_body);
@@ -203,13 +204,16 @@ namespace MonitorDimmer
         {
             var mb = new ModernMenuBuilder(_language);
             var menu = mb.CreateMenu();
-            foreach (var option in new[] { UiLanguage.Auto, UiLanguage.DE, UiLanguage.EN })
+            // „Automatisch (…)“ oben, darunter die vorhandenen Sprachen in fester Reihenfolge mit eigenem Namen
+            var options = new List<string> { L.AutoSetting };
+            foreach (var lang in L.Languages) options.Add(lang.Code);
+            foreach (var option in options)
             {
                 var o = option;
-                var it = mb.Item(Texte.LanguageName(o), '\0', () =>
+                var it = mb.Item(L.SettingName(o), '\0', () =>
                 {
                     _selected = o;
-                    _language.Text = Texte.LanguageName(o);
+                    _language.Text = L.SettingName(o);
                     Arrange(); // Breite des Auswahlfelds kann sich ändern
                 });
                 it.Checked = o == _selected;
@@ -225,8 +229,8 @@ namespace MonitorDimmer
 
         private static string RowName(int units)
         {
-            return units == 24 ? Texte.Get(TextId.RowVeryCompact) : units == 40 ? Texte.Get(TextId.RowCompact)
-                : units == 48 ? Texte.Get(TextId.RowLarge) : Texte.Get(TextId.RowNormal);
+            return units == 24 ? L.T("Sehr kompakt") : units == 40 ? L.T("Kompakt")
+                : units == 48 ? L.T("Groß") : L.T("Normal");
         }
 
         private void ShowRowHeightMenu()

@@ -86,7 +86,7 @@ namespace MonitorDimmer
                 if (_navOpen && !NavPinned)
                     using (var pen = new Pen(Ui.Border)) e.Graphics.DrawLine(pen, _nav.Width - 1, 0, _nav.Width - 1, _nav.Height);
             };
-            _navMenu = new NavButton("", MenuHelper.Menu, k) { AccessibleName = Texte.Get(TextId.ToggleNavigation) };
+            _navMenu = new NavButton("", MenuHelper.Menu, k) { AccessibleName = L.T("Navigation aus- bzw. einklappen") };
             _navMenu.Click += (s, e) =>
             {
                 if (NavPinned) SetNavPinned(false);
@@ -97,7 +97,7 @@ namespace MonitorDimmer
             _nav.Controls.Add(_navMenu);
             _nav.Controls.Add(_navPin);
             var tip = new ModernToolTip();
-            tip.SetToolTip(_navMenu, Texte.Get(TextId.ToggleNavigation));
+            tip.SetToolTip(_navMenu, L.T("Navigation aus- bzw. einklappen"));
             _navTip = tip;
             foreach (var p in pages)
             {
@@ -109,7 +109,7 @@ namespace MonitorDimmer
             }
             // unten: Extras (Schraubenschlüssel; reines Einstellungsfenster, darum nicht „Einstellungen“, und das Zahnrad
             // gehört seit 2.93 der Seite „Allgemein“), darunter Beenden (Ein/Aus)
-            _navSettings = new NavButton(Texte.Get(TextId.Extras), MenuHelper.Tools, k) { Visible = settings != null };
+            _navSettings = new NavButton(L.T("Extras"), MenuHelper.Tools, k) { Visible = settings != null };
             _navSettings.Click += (s, e) =>
             {
                 if (settings == null) return;
@@ -119,7 +119,7 @@ namespace MonitorDimmer
             };
             _nav.Controls.Add(_navSettings);
             // komplett beenden (das X schließt nur das Fenster, das Programm läuft im Infobereich weiter)
-            _navQuit = new NavButton(Texte.Get(TextId.Exit), MenuHelper.Power, k) { AccessibleName = Texte.Get(TextId.ExitHint), Visible = quit != null };
+            _navQuit = new NavButton(L.T("Beenden"), MenuHelper.Power, k) { AccessibleName = L.T("Beenden (auch im Infobereich)"), Visible = quit != null };
             _navQuit.Click += (s, e) => { CloseNav(); if (quit != null) quit(); }; // die Rückfrage bei Änderungen stellt der Aufrufer (ConfirmDiscard)
             _nav.Controls.Add(_navQuit);
             _nav.Resize += (s, e) => LayoutNav();
@@ -150,8 +150,8 @@ namespace MonitorDimmer
             // Abstand nach oben 16 wie bisher auf den Seiten (Knopfzeile unter dem Hinweis), unten 8 bis zum Footer
             _bar = new Panel { Dock = DockStyle.Bottom, BackColor = Ui.Back, Padding = new Padding(S(28), S(16), S(28), S(8)) };
             var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, BackColor = Ui.Back };
-            _cancel = new ModernButton(Texte.Get(TextId.Cancel), '\0', false, k);
-            _save = new ModernButton(Texte.Get(TextId.Save), '\uE74E', true, k) { Margin = new Padding(0) };
+            _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k);
+            _save = new ModernButton(L.T("Speichern"), '\uE74E', true, k) { Margin = new Padding(0) };
             _cancel.Click += (s, e) => DiscardAll();
             _save.Click += (s, e) => SaveAll();
             right.Controls.Add(_save);
@@ -284,7 +284,7 @@ namespace MonitorDimmer
             Size = size;
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
             SavePlacement();
-            ShowMessage(Texte.Get(TextId.DefaultSizeDone), true);
+            ShowMessage(L.T("Fenster auf Standardgröße gesetzt."), true);
         }
 
         /// <summary>
@@ -394,7 +394,7 @@ namespace MonitorDimmer
             _nav.BringToFront();
             _navPin.Visible = open;
             _navPin.Glyph = pinned ? MenuHelper.Unpin : MenuHelper.Pin;
-            string pinText = pinned ? Texte.Get(TextId.UnpinNavigation) : Texte.Get(TextId.PinNavigation);
+            string pinText = pinned ? L.T("Navigation lösen (einklappbar)") : L.T("Navigation anpinnen");
             _navPin.AccessibleName = pinText;
             _navTip.SetToolTip(_navPin, pinText);
             _nav.Invalidate();
@@ -432,11 +432,11 @@ namespace MonitorDimmer
             _updatePage = page;
             _updateLater = later;
             version = Ui.ShortVersion(version); // Anzeige nur Haupt.Neben
-            _updateBar.Text = Texte.Get(TextId.UpdateBarText, version, Ui.DisplayVersion);
-            _updateBar.Headline = Texte.Get(TextId.UpdateBarHeadline, version);
-            _updateBar.Detail = Texte.Get(TextId.UpdateBarInstalled, Ui.DisplayVersion);
+            _updateBar.Text = L.F("Neue Version {0} verfügbar – installiert ist {1}.", version, Ui.DisplayVersion);
+            _updateBar.Headline = L.F("Neue Version {0}", version);
+            _updateBar.Detail = L.F("Installiert ist {0}", Ui.DisplayVersion);
             _updateBar.Install.Enabled = canInstall;
-            if (_navTip != null) _navTip.SetToolTip(_updateBar.Install, canInstall ? Texte.Get(TextId.UpdateInstallTip) : blocker);
+            if (_navTip != null) _navTip.SetToolTip(_updateBar.Install, canInstall ? L.T("Programm beenden, auf die neue Version aktualisieren und neu starten") : blocker);
             if (!_updateHost.Visible)
             {
                 _updateHost.Visible = true;
@@ -520,7 +520,7 @@ namespace MonitorDimmer
             // Footer hat das Hauptfenster; "Schließen" entfällt (Fenster schließt über das X)
             foreach (var footer in f.Controls.OfType<SignatureFooter>().ToList()) f.Controls.Remove(footer);
             foreach (var b in AllButtons(f))
-                if (b.Text == Texte.Get(TextId.Close)) b.Visible = false;
+                if (b.Text == L.T("Schließen")) b.Visible = false;
             f.Dock = DockStyle.Fill; // jede Seite füllt den Inhaltsbereich
             f.Visible = false;
             _content.Controls.Add(f);
@@ -583,7 +583,7 @@ namespace MonitorDimmer
         private void SaveAll()
         {
             var changed = ChangedPages();
-            if (changed.Count == 0) { ShowMessage(Texte.Get(TextId.NoChanges), true); return; }
+            if (changed.Count == 0) { ShowMessage(L.T("Es gibt keine Änderungen."), true); return; }
             foreach (var p in changed)
             {
                 string error = ((ISettingsPage)_views[p]).CheckInput();
@@ -601,7 +601,7 @@ namespace MonitorDimmer
                 return;
             }
             ResetViews(true); // Seiten frisch aus der gespeicherten Konfiguration
-            ShowMessage(changed.Count == 1 ? Texte.Get(TextId.PageSaved, changed[0].Text) : Texte.Get(TextId.PagesSaved, string.Join(", ", changed.Select(x => x.Text))), true);
+            ShowMessage(changed.Count == 1 ? L.F("{0} gespeichert.", changed[0].Text) : L.F("Gespeichert: {0}.", string.Join(", ", changed.Select(x => x.Text))), true);
         }
 
         /// <summary>„Abbrechen“: verwirft die Änderungen aller Seiten ohne Rückfrage.</summary>
@@ -609,7 +609,7 @@ namespace MonitorDimmer
         {
             bool changed = HasChanges;
             ResetViews(true);
-            if (changed) ShowMessage(Texte.Get(TextId.ChangesDiscarded), true);
+            if (changed) ShowMessage(L.T("Änderungen verworfen."), true);
             else _message.Text = "";
         }
 
@@ -625,7 +625,7 @@ namespace MonitorDimmer
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
-            if (MessageBox.Show(this, Texte.Get(TextId.DiscardChanges), "Monitor Dimmer",
+            if (MessageBox.Show(this, L.T("Die Änderungen sind noch nicht gespeichert.\r\n\r\nÄnderungen verwerfen?"), "Monitor Dimmer",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
             {
                 _force = true; // bestätigt: das anschließende Schließen fragt nicht noch einmal

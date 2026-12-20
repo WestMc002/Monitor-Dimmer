@@ -109,7 +109,7 @@ namespace MonitorDimmer
 
         public bool IsAutomatic { get { return AutoApply && ForegroundTracker && !IsUndimmed; } }
 
-        public string Title { get { return !string.IsNullOrEmpty(DisplayName) ? DisplayName : IsUndimmed && Name == "Undimmed" ? Texte.Get(TextId.StatusUndimmed) : Name; } }
+        public string Title { get { return !string.IsNullOrEmpty(DisplayName) ? DisplayName : IsUndimmed && Name == "Undimmed" ? L.T("Ungedimmt") : Name; } }
 
         public ProcessPattern FindMatch(string fullPath, string fileName, bool fileNameOnly)
         {

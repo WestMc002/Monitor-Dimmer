@@ -511,7 +511,7 @@ namespace MonitorDimmer
             if (!_failed.Add(m.Index)) return;
             var h = Problem;
             if (h != null)
-                h(Texte.Get(TextId.MonitorNotResponding, m.Index, m.Description));
+                h(L.F("Monitor {0} ({1}) reagiert nicht.\r\nIst DDC/CI im Menü des Monitors eingeschaltet?", m.Index, m.Description));
         }
 
         private static bool Write(PhysicalMonitor m, byte code, string label, int value, uint max)

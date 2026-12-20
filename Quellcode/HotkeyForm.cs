@@ -18,24 +18,24 @@ namespace MonitorDimmer
         public sealed class Info
         {
             public string Id;
-            public TextId TitleId, HelpId;
+            public string TitleId, HelpId;
             public bool NeedsProfile;
             /// <summary>Titel und Erklärung in der eingestellten Sprache.</summary>
-            public string Title { get { return Texte.Get(TitleId); } }
-            public string Help { get { return Texte.Get(HelpId); } }
+            public string Title { get { return L.T(TitleId); } }
+            public string Help { get { return L.T(HelpId); } }
             public override string ToString() { return Title; }
         }
 
         public static readonly List<Info> All = new List<Info>
         {
-            new Info { Id = "TogglePause", TitleId = TextId.HkTogglePause, HelpId = TextId.HkTogglePauseHelp },
-            new Info { Id = "EnforceProfile", TitleId = TextId.HkEnforceProfile, HelpId = TextId.HkEnforceProfileHelp, NeedsProfile = true },
-            new Info { Id = "SetProfile", TitleId = TextId.HkSetProfile, HelpId = TextId.HkSetProfileHelp, NeedsProfile = true },
-            new Info { Id = "Automatic", TitleId = TextId.HkAutomatic, HelpId = TextId.HkAutomaticHelp },
-            new Info { Id = "AddForegroundProcess", TitleId = TextId.HkAddForeground, HelpId = TextId.HkAddForegroundHelp, NeedsProfile = true },
-            new Info { Id = "Reapply", TitleId = TextId.HkReapply, HelpId = TextId.HkReapplyHelp },
-            new Info { Id = "ShowMonitors", TitleId = TextId.HkShowMonitors, HelpId = TextId.HkShowMonitorsHelp },
-            new Info { Id = "ShowGameList", TitleId = TextId.HkShowGameList, HelpId = TextId.HkShowGameListHelp }
+            new Info { Id = "TogglePause", TitleId = "Umschalten: Deaktiviert ↔ Automatik", HelpId = "1. Druck: Monitore ungedimmt, die Spielerkennung pausiert.\r\n2. Druck: zurück zur Automatik." },
+            new Info { Id = "EnforceProfile", TitleId = "Umschalten: Profil ↔ Automatik", HelpId = "1. Druck: das gewählte Profil wird eingeschaltet, die Spielerkennung pausiert.\r\n2. Druck: zurück zur Automatik.", NeedsProfile = true },
+            new Info { Id = "SetProfile", TitleId = "Profil erzwingen", HelpId = "Schaltet das gewählte Profil ein. Weitere Drücke ändern nichts.\r\nZurück über „Automatik einschalten“ oder das Menü.", NeedsProfile = true },
+            new Info { Id = "Automatic", TitleId = "Automatik einschalten", HelpId = "Schaltet die Automatik ein: Das Profil richtet sich nach dem Spiel im Vordergrund." },
+            new Info { Id = "AddForegroundProcess", TitleId = "Aktives Spiel zur Liste hinzufügen", HelpId = "Nimmt das zuletzt aktive Programm (z. B. das laufende Spiel) in die Spieleliste des gewählten Profils auf.", NeedsProfile = true },
+            new Info { Id = "Reapply", TitleId = "Profil erneut anwenden", HelpId = "Sendet Helligkeit und Kontrast des aktuellen Profils noch einmal an die Monitore,\r\nz. B. wenn ein Monitor seine Werte verloren hat." },
+            new Info { Id = "ShowMonitors", TitleId = "Monitore anzeigen", HelpId = "Öffnet die Monitor-Übersicht und blendet auf jedem Monitor seine Nummer ein." },
+            new Info { Id = "ShowGameList", TitleId = "Spieleliste öffnen", HelpId = "Öffnet das Fenster „Spieleliste“." }
         };
 
         public static Info Find(string id)
@@ -61,7 +61,7 @@ namespace MonitorDimmer
         }
 
         /// <summary>Tastennamen wie auf deutschen bzw. englischen Tastaturen (nur Anzeige, gespeichert wird "Ctrl+Alt+F10").</summary>
-        public static bool De { get { return Texte.Language == UiLanguage.DE; } }
+        public static bool De { get { return L.German; } }
 
         public static string KeyName(string key)
         {
@@ -131,7 +131,7 @@ namespace MonitorDimmer
             _items = config.Hotkeys.Select(h => new HotkeyDef { Keys = h.Keys, Action = h.Action, Profile = h.Profile }).ToList();
             _initial = State();
 
-            Text = "Monitor Dimmer - " + Texte.Get(TextId.PageHotkeys);
+            Text = "Monitor Dimmer - " + L.T("Tastenkürzel");
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.Manual;
             BackColor = CBack;
@@ -140,7 +140,7 @@ namespace MonitorDimmer
             ClientSize = new Size(S(980), S(680));
             MinimumSize = new Size(S(640), S(320));
 
-            var head = new HeaderPanel(Texte.Get(TextId.PageHotkeys), Texte.Get(TextId.HotkeysSubtitle), k);
+            var head = new HeaderPanel(L.T("Tastenkürzel"), L.T("Gelten systemweit, auch im Spiel"), k);
 
             _list = new BufferedListView
             {
@@ -168,10 +168,10 @@ namespace MonitorDimmer
                 FillList();
                 Select(h);
             };
-            _list.Columns.Add(Texte.Get(TextId.PageHotkeys), S(190));
-            _list.Columns.Add(Texte.Get(TextId.ActionColumn), S(300));
-            _list.Columns.Add(Texte.Get(TextId.Profile), S(200));
-            _list.Columns.Add(Texte.Get(TextId.StatusColumn), S(130));
+            _list.Columns.Add(L.T("Tastenkürzel"), S(190));
+            _list.Columns.Add(L.T("Aktion"), S(300));
+            _list.Columns.Add(L.T("Profil"), S(200));
+            _list.Columns.Add(L.T("Status"), S(130));
             _list.DoubleClick += (s, e) => EditSelected();
             _list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
             ModernToolTip.AttachItems(_list); // Hinweise im Programmdesign statt des Windows-Hinweises
@@ -183,7 +183,7 @@ namespace MonitorDimmer
             // ab 2.96 „Listen in Karten“: Überschrift über der Karte, die Liste mit Spaltenkopf ist die Karte
             var card = new Panel { Dock = DockStyle.Fill, BackColor = CBack };
             var cardHead = new Panel { Dock = DockStyle.Top, Height = S(40), BackColor = CBack };
-            var cardTitle = new Label { Text = Texte.Get(TextId.Shortcuts), Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(4)), BackColor = Color.Transparent };
+            var cardTitle = new Label { Text = L.T("Kürzel"), Font = new Font("Segoe UI Semibold", 11f), ForeColor = CText, AutoSize = true, Location = new Point(0, S(4)), BackColor = Color.Transparent };
             _count = new Label { ForeColor = CMuted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(S(80), S(6)), BackColor = Color.Transparent };
             cardHead.Controls.Add(cardTitle);
             cardHead.Controls.Add(_count);
@@ -193,25 +193,25 @@ namespace MonitorDimmer
 
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = CBack };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, S(16), 0, 0) };
-            var add = new ModernButton(Texte.Get(TextId.Add), '\uE710', false, k);
+            var add = new ModernButton(L.T("Hinzufügen"), '\uE710', false, k);
             add.Click += (s, e) => AddNew();
-            _edit = new ModernButton(Texte.Get(TextId.Edit), '\uE70F', false, k);
+            _edit = new ModernButton(L.T("Bearbeiten"), '\uE70F', false, k);
             _edit.Click += (s, e) => EditSelected();
-            _remove = new ModernButton(Texte.Get(TextId.Remove), '\uE74D', false, k);
+            _remove = new ModernButton(L.T("Entfernen"), '\uE74D', false, k);
             _remove.Click += (s, e) => RemoveSelected();
             _up = new ModernButton("", '\uE70E', false, k);
             _up.Click += (s, e) => MoveSelected(-1);
             _down = new ModernButton("", '\uE70D', false, k);
             _down.Click += (s, e) => MoveSelected(1);
             var tip = new ModernToolTip();
-            tip.SetToolTip(_up, Texte.Get(TextId.MoveUp));
-            tip.SetToolTip(_down, Texte.Get(TextId.MoveDown));
+            tip.SetToolTip(_up, L.T("Nach oben schieben"));
+            tip.SetToolTip(_down, L.T("Nach unten schieben"));
             left.Controls.AddRange(new Control[] { add, _edit, _remove, _up, _down });
 
             actions.Controls.Add(left);
             ButtonRow.Fit(actions, left, null); // schmal: Knöpfe nur mit Symbol („Speichern“ und „Abbrechen“ hat das Hauptfenster)
 
-            var info = new InfoBanner(Texte.Get(TextId.HotkeysBanner), k) { Dock = DockStyle.Bottom };
+            var info = new InfoBanner(L.T("Solange diese Seite zu sehen ist, sind die Tastenkürzel abgeschaltet.\nKlick auf eine Spaltenüberschrift sortiert; verschieben mit der Maus oder den Pfeilen."), k) { Dock = DockStyle.Bottom };
 
             body.Controls.Add(card);
             body.Controls.Add(actions);
@@ -238,18 +238,18 @@ namespace MonitorDimmer
                 var item = new ListViewItem(HotkeyActions.Display(h.Keys)) { Tag = h, UseItemStyleForSubItems = false };
                 if (info != null) item.ToolTipText = info.Title + "\r\n\r\n" + info.Help;
                 item.Font = new Font(_list.Font, FontStyle.Bold);
-                item.SubItems.Add(info != null ? info.Title : Texte.Get(TextId.UnknownAction, h.Action));
+                item.SubItems.Add(info != null ? info.Title : L.F("Unbekannt: {0}", h.Action));
                 var prof = info != null && info.NeedsProfile ? _config.Find(h.Profile ?? "") : null;
-                item.SubItems.Add(info != null && info.NeedsProfile ? (prof != null ? prof.Title : (h.Profile ?? Texte.Get(TextId.DefaultProfile))) : "");
+                item.SubItems.Add(info != null && info.NeedsProfile ? (prof != null ? prof.Title : (h.Profile ?? L.T("(Standard)"))) : "");
 
                 string st; Color c;
-                if (dupes.Contains(HotkeyActions.Normalize(h.Keys))) { st = "✗ " + Texte.Get(TextId.Duplicate); c = CBad; }
+                if (dupes.Contains(HotkeyActions.Normalize(h.Keys))) { st = "✗ " + L.T("doppelt"); c = CBad; }
                 else
                 {
                     string err = _status(HotkeyActions.Normalize(h.Keys));
-                    if (err == null) { st = Texte.Get(TextId.NewChanged); c = CMuted; }
-                    else if (err.Length == 0) { st = "✓ " + Texte.Get(TextId.Active); c = COk; }
-                    else { st = "✗ " + Texte.Get(TextId.Taken); c = CBad; }
+                    if (err == null) { st = L.T("neu / geändert"); c = CMuted; }
+                    else if (err.Length == 0) { st = "✓ " + L.T("aktiv"); c = COk; }
+                    else { st = "✗ " + L.T("belegt"); c = CBad; }
                 }
                 var sub = item.SubItems.Add(st);
                 sub.ForeColor = c;
@@ -257,7 +257,7 @@ namespace MonitorDimmer
             }
             _list.EndUpdate();
             FitColumns();
-            if (_count != null) _count.Text = Texte.Get(_items.Count == 1 ? TextId.OneEntry : TextId.NEntries, _items.Count);
+            if (_count != null) _count.Text = L.F(_items.Count == 1 ? "1 Eintrag" : "{0} Einträge", _items.Count);
             UpdateButtons();
         }
 
@@ -393,7 +393,7 @@ namespace MonitorDimmer
         {
             var dupes = _items.GroupBy(h => HotkeyActions.Normalize(h.Keys)).Where(g => g.Count() > 1).ToList();
             if (dupes.Count > 0)
-                return Texte.Get(TextId.AssignedTwice) + " " + string.Join(", ", dupes.Select(g => HotkeyActions.Display(g.First().Keys)));
+                return L.T("Mehrfach vergeben:") + " " + string.Join(", ", dupes.Select(g => HotkeyActions.Display(g.First().Keys)));
             return null;
         }
     }
@@ -411,7 +411,7 @@ namespace MonitorDimmer
         public HotkeyEditDialog(HotkeyDef def, AppConfig cfg, Icon icon)
         {
             _def = def;
-            Text = Texte.Get(string.IsNullOrEmpty(def.Keys) ? TextId.AddHotkey : TextId.EditHotkey);
+            Text = L.T(string.IsNullOrEmpty(def.Keys) ? "Tastenkürzel hinzufügen" : "Tastenkürzel bearbeiten");
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.CenterParent;
             // Normaler Rahmen wie bei den Hauptfenstern (Icon mit gleichem Abstand), Größe bleibt fest
@@ -425,13 +425,13 @@ namespace MonitorDimmer
             ClientSize = new Size(S(520), S(334));
 
             int x = S(20), w = S(480), y = S(16);
-            Controls.Add(new Label { Text = Texte.Get(TextId.KeyComboLabel), AutoSize = true, Location = new Point(x, y) });
+            Controls.Add(new Label { Text = L.T("Tastenkombination (ins Feld klicken und drücken):"), AutoSize = true, Location = new Point(x, y) });
             y += S(24);
             _box = new HotkeyBox { Location = new Point(x, y), Width = w, Font = new Font("Segoe UI Semibold", 12f), Keys = def.Keys };
             Controls.Add(_box);
             y += _box.Height + S(14);
 
-            Controls.Add(new Label { Text = Texte.Get(TextId.ActionColumn) + ":", AutoSize = true, Location = new Point(x, y + S(7)) }); // mittig zur Auswahlliste (32 hoch)
+            Controls.Add(new Label { Text = L.T("Aktion") + ":", AutoSize = true, Location = new Point(x, y + S(7)) }); // mittig zur Auswahlliste (32 hoch)
             _action = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x + S(70), y), Width = w - S(70) - S(28) };
             foreach (var a in HotkeyActions.All) _action.Items.Add(a);
             var cur = HotkeyActions.Find(def.Action);
@@ -466,7 +466,7 @@ namespace MonitorDimmer
                     TextRenderer.DrawText(g, "?", f, new Rectangle(0, 0, _help.Width, _help.Height), hover ? (Accent.Luminance(blue) > 0.5 ? Color.FromArgb(20, 20, 20) : Color.White) : blue,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
             };
-            _tip = new ModernToolTip { AutoPopDelay = 30000, InitialDelay = 150, ReshowDelay = 100, ToolTipTitle = Texte.Get(TextId.WhatHappens) };
+            _tip = new ModernToolTip { AutoPopDelay = 30000, InitialDelay = 150, ReshowDelay = 100, ToolTipTitle = L.T("Was passiert?") };
             Controls.Add(_help);
             y += S(32);
 
@@ -474,7 +474,7 @@ namespace MonitorDimmer
             Controls.Add(_desc);
             y += S(46);
 
-            Controls.Add(new Label { Text = Texte.Get(TextId.Profile) + ":", AutoSize = true, Location = new Point(x, y + S(7)) });
+            Controls.Add(new Label { Text = L.T("Profil") + ":", AutoSize = true, Location = new Point(x, y + S(7)) });
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(x + S(70), y), Width = w - S(70) };
             foreach (var p in cfg.Profiles) _profile.Items.Add(new ProfileChoice { Profile = p });
             var sel = _profile.Items.Cast<ProfileChoice>().FirstOrDefault(c => string.Equals(c.Profile.Name, def.Profile, StringComparison.OrdinalIgnoreCase))
@@ -487,8 +487,8 @@ namespace MonitorDimmer
             _hint = new Label { AutoSize = false, Location = new Point(x, y), Size = new Size(w, S(36)), ForeColor = Color.FromArgb(196, 43, 28) };
             Controls.Add(_hint);
 
-            var cancel = new ModernButton(Texte.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            var ok = new ModernButton(Texte.Get(TextId.Apply), '\uE73E', true, k); // Unterdialog speichert nichts selbst
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
+            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k); // Unterdialog speichert nichts selbst
             int by = ClientSize.Height - S(16) - cancel.Height;
             ok.Location = new Point(x + w - ok.Width, by);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, by);
@@ -542,7 +542,7 @@ namespace MonitorDimmer
             string keys = _box.Keys;
             if (string.IsNullOrEmpty(keys)) _hint.Text = "";
             else if (!HotkeyActions.HasModifier(keys) && !IsSafeAlone(keys))
-                _hint.Text = Texte.Get(TextId.NeedModifier);
+                _hint.Text = L.T("Ohne Strg, Alt oder Win würde die Taste in Spielen abgefangen. Bitte eine Kombination wählen.");
             else _hint.Text = "";
         }
 
@@ -560,7 +560,7 @@ namespace MonitorDimmer
             string keys = _box.Keys;
             if (string.IsNullOrEmpty(keys))
             {
-                _hint.Text = Texte.Get(TextId.PressKeyCombo);
+                _hint.Text = L.T("Bitte eine Tastenkombination drücken.");
                 _box.Focus();
                 return;
             }
@@ -604,7 +604,7 @@ namespace MonitorDimmer
             set
             {
                 _keys = value ?? "";
-                Text = _keys.Length == 0 ? Texte.Get(TextId.NoKeys) : HotkeyActions.Display(_keys);
+                Text = _keys.Length == 0 ? L.T("(keine)") : HotkeyActions.Display(_keys);
                 var h = KeysChanged;
                 if (h != null) h();
             }

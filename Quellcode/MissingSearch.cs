@@ -279,7 +279,7 @@ namespace MonitorDimmer
 
         public GameScanDialog(List<GameScan.Result> results, List<string> roots, string profileTitle, Icon icon)
         {
-            Text = "Monitor Dimmer - " + Texte.Get(TextId.ScanTitle);
+            Text = "Monitor Dimmer - " + L.T("Neue und fehlende Spiele");
             if (icon != null) Icon = icon;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable; // Dialog mit veränderbarer Größe: normaler Rahmen, ohne Minimieren
@@ -296,8 +296,8 @@ namespace MonitorDimmer
             var fresh = results.Where(r => r.Kind == GameScan.Kind.New).ToList();
             int foundMissing = missing.Count(r => r.Candidates.Count > 0);
 
-            var head = new HeaderPanel(Texte.Get(TextId.ScanTitle),
-                Texte.Get(TextId.ScanSubtitle, profileTitle, string.Join(", ", roots)), k);
+            var head = new HeaderPanel(L.T("Neue und fehlende Spiele"),
+                L.F("Ziel: „{0}“   ·   Durchsucht: {1}", profileTitle, string.Join(", ", roots)), k);
 
             _grid = new ScrollGrid
             {
@@ -338,12 +338,12 @@ namespace MonitorDimmer
             _grid.DefaultCellStyle.Padding = new Padding(S(4), 0, S(4), 0);
             _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(237, 237, 237); // Windows-11-Markierung (dezent grau)
             _grid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(27, 27, 27);
-            var colUse = new DataGridViewCheckBoxColumn { HeaderText = Texte.Get(TextId.Apply), FillWeight = 9, ToolTipText = Texte.Get(TextId.ToggleAllTip) };
-            var colKind = new DataGridViewTextBoxColumn { HeaderText = Texte.Get(TextId.ActionType), ReadOnly = true, FillWeight = 8 };
-            var colName = new DataGridViewTextBoxColumn { HeaderText = Texte.Get(TextId.GameColumn), ReadOnly = true, FillWeight = 20 };
-            var colOld = new DataGridViewTextBoxColumn { HeaderText = Texte.Get(TextId.Previous), ReadOnly = true, FillWeight = 25 };
-            var colNew = new DataGridViewComboBoxColumn { HeaderText = Texte.Get(TextId.ProgramRow), FillWeight = 38, FlatStyle = FlatStyle.Flat };
-            var colIgnore = new DataGridViewCheckBoxColumn { HeaderText = Texte.Get(TextId.DontSuggest), FillWeight = 12 };
+            var colUse = new DataGridViewCheckBoxColumn { HeaderText = L.T("Übernehmen"), FillWeight = 9, ToolTipText = L.T("Klicken: alle an- oder abhaken") };
+            var colKind = new DataGridViewTextBoxColumn { HeaderText = L.T("Art"), ReadOnly = true, FillWeight = 8 };
+            var colName = new DataGridViewTextBoxColumn { HeaderText = L.T("Spiel"), ReadOnly = true, FillWeight = 20 };
+            var colOld = new DataGridViewTextBoxColumn { HeaderText = L.T("Bisher"), ReadOnly = true, FillWeight = 25 };
+            var colNew = new DataGridViewComboBoxColumn { HeaderText = L.T("Programm"), FillWeight = 38, FlatStyle = FlatStyle.Flat };
+            var colIgnore = new DataGridViewCheckBoxColumn { HeaderText = L.T("Nicht mehr vorschlagen"), FillWeight = 12 };
             _grid.Columns.AddRange(new DataGridViewColumn[] { colUse, colKind, colName, colOld, colNew, colIgnore });
             // Kästchen links in der Spalte, damit der Spaltentitel genau über dem Inhalt beginnt (ab 2.97)
             foreach (var col in new DataGridViewColumn[] { colUse, colIgnore })
@@ -362,7 +362,7 @@ namespace MonitorDimmer
                 var row = _grid.Rows[i];
                 row.Tag = r;
                 bool isNew = r.Kind == GameScan.Kind.New;
-                row.Cells[1].Value = Texte.Get(isNew ? TextId.KindNew : TextId.KindMissing);
+                row.Cells[1].Value = L.T(isNew ? "Neu" : "Fehlt");
                 row.Cells[1].Style.ForeColor = isNew ? Color.FromArgb(15, 123, 15) : Color.FromArgb(196, 43, 28);
                 row.Cells[2].Value = r.Name;
                 row.Cells[3].Value = isNew ? r.Folder : r.OldPath;
@@ -375,7 +375,7 @@ namespace MonitorDimmer
                 }
                 else
                 {
-                    string none = Texte.Get(TextId.NotFoundItem);
+                    string none = L.T("(nicht gefunden)");
                     combo.Items.Add(none);
                     combo.Value = none;
                     combo.ReadOnly = true;
@@ -418,10 +418,10 @@ namespace MonitorDimmer
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Color.FromArgb(243, 243, 243) };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.FromArgb(243, 243, 243), Padding = new Padding(0, S(16), 0, 0) };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, BackColor = Color.FromArgb(243, 243, 243), Padding = new Padding(0, S(16), 0, 0) };
-            var cancel = new ModernButton(Texte.Get(TextId.Cancel), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            var ok = new ModernButton(Texte.Get(TextId.Apply), '\uE73E', true, k) { Margin = new Padding(0) };
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
+            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k) { Margin = new Padding(0) };
             ok.Click += (s, e) => { Collect(); DialogResult = DialogResult.OK; Close(); };
-            _allNew = new ModernButton(Texte.Get(TextId.CheckAllNew), '\uE73A', false, k);
+            _allNew = new ModernButton(L.T("Alle neuen anhaken"), '\uE73A', false, k);
             var allNew = _allNew;
             allNew.Click += (s, e) =>
             {
@@ -449,7 +449,7 @@ namespace MonitorDimmer
             actions.Controls.Add(left);
             actions.Controls.Add(buttons);
 
-            var info = new InfoBanner(Texte.Get(TextId.ScanBanner), k) { Dock = DockStyle.Bottom };
+            var info = new InfoBanner(L.T("Neue Spiele sind nicht vorausgewählt. Klick auf die Überschrift „Übernehmen“ hakt alle an oder ab.\n„Nicht mehr vorschlagen“ merkt den Ordner und blendet ihn bei der nächsten Suche aus."), k) { Dock = DockStyle.Bottom };
 
             body.Controls.Add(card);
             body.Controls.Add(actions);
@@ -466,8 +466,8 @@ namespace MonitorDimmer
         private static string TitleText(int fresh, int foundMissing, int missing)
         {
             var parts = new List<string>();
-            parts.Add(Texte.Get(fresh == 1 ? TextId.OneNewGame : TextId.NNewGames, fresh));
-            if (missing > 0) parts.Add(Texte.Get(TextId.MissingFound, foundMissing, missing));
+            parts.Add(L.F(fresh == 1 ? "1 neues Spiel" : "{0} neue Spiele", fresh));
+            if (missing > 0) parts.Add(L.F("{0} von {1} fehlenden gefunden", foundMissing, missing));
             return string.Join("  ·  ", parts);
         }
 
@@ -484,7 +484,7 @@ namespace MonitorDimmer
 
         private void UpdateToggle()
         {
-            if (_allNew != null) _allNew.Text = Texte.Get(AllNewChecked() ? TextId.UncheckAllNew : TextId.CheckAllNew);
+            if (_allNew != null) _allNew.Text = L.T(AllNewChecked() ? "Alle neuen abhaken" : "Alle neuen anhaken");
         }
 
         private static bool IsChecked(DataGridViewCell c)
