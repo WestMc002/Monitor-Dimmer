@@ -107,7 +107,7 @@ namespace MonitorDimmer
 
             // ---------- Kopf ----------
             var head = new HeaderPanel(L.T("Spieleliste"), L.T("Programme, bei denen ein Profil automatisch aktiv wird"), k);
-            _searchButton = new ModernButton(L.T("Neue / fehlende suchen..."), '\uE721', false, k);
+            _searchButton = new ModernButton(L.T("Neue / fehlende suchen..."), '\uE721', false, k) { Kind = ButtonKind.Row };
             _searchButton.Click += (s, e) => SearchMissing();
             head.SetRight(_searchButton);
 
@@ -165,15 +165,15 @@ namespace MonitorDimmer
             // ---------- Knöpfe ----------
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = CBack };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, S(16), 0, 0) };
-            var add = new ModernButton(L.T("Spiel hinzufügen"), '\uE710', true, k);
+            var add = new ModernButton(L.T("Spiel hinzufügen"), '\uE710', true, k) { Kind = ButtonKind.Bar };
             add.Click += (s, e) => AddGame();
-            var remove = new ModernButton(L.T("Entfernen"), '\uE74D', false, k) { Tag = "sel" };
+            var remove = new ModernButton(L.T("Entfernen"), '\uE74D', false, k) { Kind = ButtonKind.Bar, Tag = "sel" };
             remove.Click += (s, e) => RemoveSelected();
-            _moveButton = new ModernButton(L.T("In Profil verschieben") + "  \u25BE", '\uE8DE', false, k) { Tag = "sel" };
+            _moveButton = new ModernButton(L.T("In Profil verschieben"), '\uE8DE', false, k) { Kind = ButtonKind.Bar, MenuArrow = true, Tag = "sel" };
             _moveButton.Click += (s, e) => ShowMoveMenu();
-            var removeMissing = new ModernButton(L.T("Alle fehlenden entfernen"), '\uE894', false, k);
+            var removeMissing = new ModernButton(L.T("Alle fehlenden entfernen"), '\uE894', false, k) { Kind = ButtonKind.Bar };
             removeMissing.Click += (s, e) => RemoveMissing();
-            var open = new ModernButton(L.T("Ordner öffnen"), '\uE838', false, k) { Tag = "sel" };
+            var open = new ModernButton(L.T("Ordner öffnen"), '\uE838', false, k) { Kind = ButtonKind.Bar, Tag = "sel" };
             open.Click += (s, e) => OpenFolder();
             buttons.Controls.AddRange(new Control[] { add, remove, _moveButton, removeMissing, open });
             actions.Controls.Add(buttons);
@@ -358,7 +358,11 @@ namespace MonitorDimmer
         {
             bool sel = _list.SelectedItems.Count > 0;
             foreach (Control c in _moveButton.Parent.Controls)
-                if ((c.Tag as string) == "sel") c.Enabled = sel;
+                if ((c.Tag as string) == "sel")
+                {
+                    c.Enabled = sel;
+                    ((ModernButton)c).DisabledReason = sel ? null : L.T("Erst ein Spiel markieren");
+                }
         }
 
         private static EntryState Check(ProcessPattern p)
@@ -577,9 +581,8 @@ namespace MonitorDimmer
                         MessageBox.Show(this, L.T("Keine neuen Spiele und keine fehlenden Programme gefunden."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return;
                     }
-                    using (var dlg = new GameScanDialog(results, roots, profileTitle, Icon))
+                    ShowScan(new GameScanDialog(results, roots, profileTitle, Icon), dlg =>
                     {
-                        if (dlg.ShowDialog(this) != DialogResult.OK) return;
                         if (dlg.Ignore.Count > 0) _pendingIgnore.AddRange(dlg.Ignore); // wird beim Speichern übernommen
                         if (dlg.Replacements.Count == 0 && dlg.Additions.Count == 0) { Reload(); return; }
                         var target = _config().Find(profileName);
@@ -589,8 +592,53 @@ namespace MonitorDimmer
                         paths.AddRange(dlg.Additions);
                         Save(profileName, paths);
                         SelectPaths(dlg.Replacements.Values.Concat(dlg.Additions));
-                    }
+                    });
                 }, ui);
+        }
+
+        /// <summary>
+        /// Ergebnis der Suche (ab 2.106): im Hauptfenster als Ansicht über der Spieleliste statt eines eigenen Fensters,
+        /// mit „Abbrechen“/„Übernehmen“ (bzw. Esc); danach wieder die Spieleliste. Läuft die Seite allein, als Dialog.
+        /// </summary>
+        private void ShowScan(GameScanDialog view, Action<GameScanDialog> apply)
+        {
+            if (TopLevel)
+            {
+                using (view) if (view.ShowDialog(this) == DialogResult.OK) apply(view);
+                return;
+            }
+            view.TopLevel = false;
+            view.FormBorderStyle = FormBorderStyle.None;
+            view.ShowInTaskbar = false;
+            view.MinimumSize = Size.Empty;
+            view.MaximumSize = Size.Empty;
+            foreach (var footer in view.Controls.OfType<SignatureFooter>().ToList()) view.Controls.Remove(footer); // Fußzeile hat das Hauptfenster
+            view.Dock = DockStyle.Fill;
+            // Die Ansicht ersetzt die ganze Seite (Kopf, Liste, Knöpfe): nur eine Überschrift und nur ein Knopfpaar;
+            // „Abbrechen“/„Speichern“ des Hauptfensters sind solange ausgeblendet (auch nach einem Seitenwechsel zurück)
+            var hidden = Controls.Cast<Control>().Where(c => c.Visible).ToList();
+            var main = ParentForm as MainWindow;
+            EventHandler visibleChanged = (s, e) => { if (main != null) main.ShowSaveBar(!Visible); };
+            view.Done += ok =>
+            {
+                VisibleChanged -= visibleChanged;
+                if (main != null) main.ShowSaveBar(true);
+                Controls.Remove(view);
+                foreach (var c in hidden) c.Visible = true;
+                BeginInvoke((Action)view.Dispose); // nicht im eigenen Klick verwerfen
+                _searchButton.Enabled = true;
+                if (ok) apply(view);
+                _list.Focus();
+            };
+            _searchButton.Enabled = false; // solange die Ansicht offen ist
+            foreach (var c in hidden) c.Visible = false;
+            VisibleChanged += visibleChanged;
+            if (main != null) main.ShowSaveBar(false);
+            Controls.Add(view);
+            view.Visible = true;
+            view.BringToFront();
+            view.ResetSelection();
+            view.Focus();
         }
 
         private void RemoveMissing()

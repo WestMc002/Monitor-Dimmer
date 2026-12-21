@@ -80,7 +80,7 @@ namespace MonitorDimmer
 
             // ---------- Kopf ----------
             _header = new HeaderPanel(L.T("Monitore"), L.T("Anordnung, Helligkeit und Kontrast der Monitore und Werte je Profil"), k);
-            var refresh = new ModernButton(L.T("Aktualisieren", "Anzeige"), '\uE72C', false, k);
+            var refresh = new ModernButton(L.T("Aktualisieren", "Anzeige"), '\uE72C', false, k) { Kind = ButtonKind.Row };
             refresh.Click += (s, e) => RefreshData();
             _header.SetRight(refresh);
 
@@ -88,7 +88,7 @@ namespace MonitorDimmer
             _footer = new Panel { Dock = DockStyle.Bottom, BackColor = CBack, Padding = new Padding((int)(28 * k), 0, (int)(28 * k), 0) };
             var actions = new Panel { Dock = DockStyle.Top, Height = (int)(72 * k), BackColor = CBack };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, (int)(16 * k), 0, 0) };
-            _identify = new ModernButton(L.T("Nummern ausblenden"), '\uE7B3', true, k);
+            _identify = new ModernButton(L.T("Nummern ausblenden"), '\uE7B3', true, k) { Kind = ButtonKind.Bar };
             _identify.Click += (s, e) => { if (_overlays.Count > 0) HideOverlays(); else ShowOverlays(); };
             left.Controls.Add(_identify);
             var close = new ModernButton(L.T("Schließen"), '\0', false, k) { Margin = new Padding(0) };

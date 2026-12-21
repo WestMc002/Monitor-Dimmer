@@ -162,6 +162,8 @@ FEATURES
     - game folders without an entry are suggested as new games, with the
       likely main exe (installers, redistributables, anti-cheat etc. are
       sorted out, other exe files can be chosen from a drop-down list).
+    The result appears in the main window; "Apply" or "Cancel" (or Esc)
+    returns to the game list.
     New games are added to the currently selected profile. "Don't suggest
     again" remembers the folder in Default.xml under <IgnoredGameFolders>.
     Further search folders optionally in Default.xml:

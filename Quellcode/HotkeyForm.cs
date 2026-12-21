@@ -193,15 +193,15 @@ namespace MonitorDimmer
 
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = CBack };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, S(16), 0, 0) };
-            var add = new ModernButton(L.T("Hinzufügen"), '\uE710', false, k);
+            var add = new ModernButton(L.T("Hinzufügen"), '\uE710', true, k) { Kind = ButtonKind.Bar }; // Hauptaktion blau
             add.Click += (s, e) => AddNew();
-            _edit = new ModernButton(L.T("Bearbeiten"), '\uE70F', false, k);
+            _edit = new ModernButton(L.T("Bearbeiten"), '\uE70F', false, k) { Kind = ButtonKind.Bar };
             _edit.Click += (s, e) => EditSelected();
-            _remove = new ModernButton(L.T("Entfernen"), '\uE74D', false, k);
+            _remove = new ModernButton(L.T("Entfernen"), '\uE74D', false, k) { Kind = ButtonKind.Bar };
             _remove.Click += (s, e) => RemoveSelected();
-            _up = new ModernButton("", '\uE70E', false, k);
+            _up = new ModernButton("", '\uE70E', false, k) { Kind = ButtonKind.Bar };
             _up.Click += (s, e) => MoveSelected(-1);
-            _down = new ModernButton("", '\uE70D', false, k);
+            _down = new ModernButton("", '\uE70D', false, k) { Kind = ButtonKind.Bar };
             _down.Click += (s, e) => MoveSelected(1);
             var tip = new ModernToolTip();
             tip.SetToolTip(_up, L.T("Nach oben schieben"));
@@ -333,6 +333,11 @@ namespace MonitorDimmer
             int idx = sel ? _items.IndexOf(Selected) : -1;
             _up.Enabled = idx > 0;
             _down.Enabled = idx >= 0 && idx < _items.Count - 1;
+            // Grund als Tooltip, solange ein Knopf nicht verfügbar ist („Knopfgröße und Aussehen“)
+            string none = sel ? null : L.T("Erst ein Tastenkürzel markieren");
+            _edit.DisabledReason = _remove.DisabledReason = none;
+            _up.DisabledReason = none ?? L.T("Steht schon ganz oben");
+            _down.DisabledReason = none ?? L.T("Steht schon ganz unten");
         }
 
         private HotkeyDef Selected
@@ -494,7 +499,8 @@ namespace MonitorDimmer
             Controls.Add(_hint);
 
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k); // Unterdialog speichert nichts selbst
+            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k); // Unterdialog speichert nichts selbst; Primärknopf mit Haken
+            ModernButton.SameWidth(cancel, ok); // Knopfpaar gleich breit
             int by = ClientSize.Height - S(16) - cancel.Height;
             ok.Location = new Point(x + w - ok.Width, by);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, by);

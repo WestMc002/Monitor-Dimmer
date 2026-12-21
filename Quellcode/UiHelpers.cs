@@ -850,8 +850,8 @@ namespace MonitorDimmer
 
     /// <summary>
     /// Knopfleiste unter einer Liste: Reicht die Breite nicht (z. B. als Seite im Hauptfenster neben "Speichern"/"Abbrechen"),
-    /// werden die Knöpfe links von hinten nach vorn zu reinen Symbolknöpfen (Text als Tooltip). Der erste Knopf behält
-    /// seinen Text. So überdeckt rechts nichts die Knöpfe links.
+    /// werden die weißen Knöpfe von hinten nach vorn zu reinen Symbolknöpfen (Text als Tooltip, quadratisch 36 × 36). Der
+    /// blaue Knopf (Hauptaktion) behält seinen Text („Knopfgröße und Aussehen“, Knopfleiste unter einer Liste).
     /// </summary>
     internal static class ButtonRow
     {
@@ -872,9 +872,10 @@ namespace MonitorDimmer
                     foreach (var b in buttons)
                         if (b.Text != texts[b]) { b.Text = texts[b]; tip.SetToolTip(b, null); }
                     int avail = row.ClientSize.Width - (right != null ? right.Width : 0) - left.Padding.Horizontal;
-                    for (int i = buttons.Count - 1; i >= 1 && Needed(left) > avail; i--)
+                    for (int i = buttons.Count - 1; i >= 0 && Needed(left) > avail; i--)
                     {
                         var b = buttons[i];
+                        if (b.Primary) continue;
                         b.Text = "";
                         tip.SetToolTip(b, texts[b]);
                     }
@@ -884,6 +885,22 @@ namespace MonitorDimmer
             row.Resize += fit;
             if (right != null) right.Resize += fit;
             fit(row, EventArgs.Empty);
+
+            // Nicht verfügbare Knöpfe: Tooltip mit dem Grund. Ein abgeschalteter Knopf bekommt keine Maus, die Leiste schon.
+            var reasonTip = new ModernToolTip();
+            ModernButton shown = null;
+            left.MouseMove += (s, e) =>
+            {
+                var b = left.GetChildAtPoint(e.Location, GetChildAtPointSkip.Invisible) as ModernButton;
+                if (b != null && !b.Enabled && !string.IsNullOrEmpty(b.DisabledReason))
+                {
+                    if (b == shown) return;
+                    shown = b;
+                    reasonTip.Show(b.DisabledReason, left, b.Left, b.Bottom + (int)Math.Round(4 * ComboStyle.K(left)), 5000);
+                }
+                else if (shown != null) { reasonTip.Hide(left); shown = null; }
+            };
+            left.MouseLeave += (s, e) => { if (shown != null) { reasonTip.Hide(left); shown = null; } };
         }
 
         private static int Needed(FlowLayoutPanel left)

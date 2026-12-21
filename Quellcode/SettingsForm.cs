@@ -80,8 +80,8 @@ namespace MonitorDimmer
             _language = new ModernButton(LanguageName(_selected), '\0', false, k)
             {
                 Chevron = true,
+                Kind = ButtonKind.Row,
                 MinWidthUnits = 180,
-                HeightUnits = 32,
                 Font = new Font("Segoe UI", 9.5f),
                 Margin = Padding.Empty
             };
@@ -105,8 +105,8 @@ namespace MonitorDimmer
             _rowHeight = new ModernButton(RowName(_rowUnits), '\0', false, k)
             {
                 Chevron = true,
+                Kind = ButtonKind.Row,
                 MinWidthUnits = 180,
-                HeightUnits = 32,
                 Font = new Font("Segoe UI", 9.5f),
                 Margin = Padding.Empty
             };
@@ -129,7 +129,7 @@ namespace MonitorDimmer
 
             // ---------- Sichern und Wiederherstellen ----------
             var backup = NewCard(L.T("Sichern und Wiederherstellen"));
-            ActionRow(backup, L.T("Sicherungen"), L.T("Vor jedem Speichern wird die Konfiguration mit Versionen gesichert."), L.T("Öffnen"), MenuHelper.History, () => OpenBackups);
+            ActionRow(backup, L.T("Sicherungen"), L.T("Vor jedem Speichern wird die Konfiguration mit Versionen gesichert."), L.T("Öffnen"), MenuHelper.Folder, () => OpenBackups); // „Öffnen“ immer mit Ordner E838
             ActionRow(backup, L.T("Datenordner"), L.T("Konfiguration, Sicherungen und Protokoll unter %LOCALAPPDATA%\\Monitor Dimmer."), L.T("Öffnen"), MenuHelper.Folder, () => OpenDataFolder);
 
             foreach (var c in _cards) _body.Controls.Add(c);
@@ -192,7 +192,7 @@ namespace MonitorDimmer
         /// <summary>Aktionszeile: Titel, grau die Erklärung, rechts ein Knopf (wirkt sofort).</summary>
         private void ActionRow(CardPanel card, string title, string desc, string button, char glyph, Func<Action> action)
         {
-            var b = new ModernButton(button, glyph, false, k) { HeightUnits = 32, Margin = Padding.Empty, AccessibleName = title };
+            var b = new ModernButton(button, glyph, false, k) { Kind = ButtonKind.Row, Margin = Padding.Empty, AccessibleName = title };
             b.UpdateSize();
             b.Click += (s, e) => { var a = action(); if (a != null) a(); };
             AddRow(card, title, desc, b);

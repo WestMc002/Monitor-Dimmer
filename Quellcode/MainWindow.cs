@@ -157,6 +157,7 @@ namespace MonitorDimmer
             var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, BackColor = Ui.Back };
             _cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k);
             _save = new ModernButton(L.T("Speichern"), '\uE74E', true, k) { Margin = new Padding(0) };
+            ModernButton.SameWidth(_cancel, _save); // 120 × 36, „Speichern“ mit Diskette („Knopfgröße und Aussehen“)
             _cancel.Click += (s, e) => DiscardAll();
             _save.Click += (s, e) => SaveAll();
             right.Controls.Add(_save);
@@ -644,6 +645,13 @@ namespace MonitorDimmer
         {
             _force = true;
             Close();
+        }
+
+        /// <summary>„Abbrechen“/„Speichern“ unten ein- oder ausblenden: aus, solange eine Seite eine Unteransicht mit eigenem
+        /// Knopfpaar zeigt (z. B. „Neue und fehlende Spiele“), damit nicht zwei Knopfpaare übereinander stehen.</summary>
+        internal void ShowSaveBar(bool visible)
+        {
+            if (_bar.Visible != visible) _bar.Visible = visible;
         }
 
         /// <summary>Statuszeile (Regel „Info- und Statuszeilen“): Erfolgsmeldungen verschwinden nach 5 s, danach steht wieder

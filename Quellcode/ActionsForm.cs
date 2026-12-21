@@ -121,7 +121,7 @@ namespace MonitorDimmer
             var lbl = new Label { Text = L.T("Profil"), ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(0, S(12)) };
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 10f), Location = new Point(S(64), S(8)), Width = S(420) };
             foreach (var p in _profiles) _profile.Items.Add(p);
-            _import = new ModernButton(L.T("Skripte übernehmen"), '', false, k) { Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _import = new ModernButton(L.T("Skripte übernehmen"), '', false, k) { Kind = ButtonKind.Row, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _import.Click += (s, e) => ImportScripts();
             _scriptHint = new Label { ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 9f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             top.Controls.Add(lbl);
@@ -130,7 +130,7 @@ namespace MonitorDimmer
             top.Controls.Add(_scriptHint);
             top.Layout += (s, e) =>
             {
-                _import.Location = new Point(top.Width - _import.Width, S(2));
+                _import.Location = new Point(top.Width - _import.Width, S(8)); // 32 hoch, bündig mit der Profil-Auswahl
                 _scriptHint.Location = new Point(_import.Left - S(14) - _scriptHint.Width, S(14));
             };
 
@@ -151,23 +151,23 @@ namespace MonitorDimmer
             // ---------- Knöpfe ----------
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Ui.Back };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Ui.Back, Padding = new Padding(0, S(16), 0, 0) };
-            var add = new ModernButton(L.T("Hinzufügen"), '', false, k);
+            var add = new ModernButton(L.T("Hinzufügen"), '', true, k) { Kind = ButtonKind.Bar };
             add.Click += (s, e) => AddNew();
-            _edit = new ModernButton(L.T("Bearbeiten"), '', false, k);
+            _edit = new ModernButton(L.T("Bearbeiten"), '', false, k) { Kind = ButtonKind.Bar };
             _edit.Click += (s, e) => EditSelected();
-            _remove = new ModernButton(L.T("Entfernen"), '', false, k);
+            _remove = new ModernButton(L.T("Entfernen"), '', false, k) { Kind = ButtonKind.Bar };
             _remove.Click += (s, e) => RemoveSelected();
-            _up = new ModernButton("", '', false, k);
+            _up = new ModernButton("", '', false, k) { Kind = ButtonKind.Bar };
             _up.Click += (s, e) => MoveSelected(-1);
-            _down = new ModernButton("", '', false, k);
+            _down = new ModernButton("", '', false, k) { Kind = ButtonKind.Bar };
             _down.Click += (s, e) => MoveSelected(1);
-            _test = new ModernButton(L.T("Jetzt testen"), '', false, k);
+            _test = new ModernButton(L.T("Jetzt testen"), '', false, k) { Kind = ButtonKind.Bar };
             _test.Click += (s, e) => TestActive();
             var tip = new ModernToolTip();
             tip.SetToolTip(_up, L.T("Nach oben schieben"));
             tip.SetToolTip(_down, L.T("Nach unten schieben"));
             tip.SetToolTip(_test, L.T("Führt die markierte Liste sofort aus"));
-            _copy = new ModernButton(L.T("Kopieren nach"), '\uE8C8', false, k);
+            _copy = new ModernButton(L.T("Kopieren nach"), '\uE8C8', false, k) { Kind = ButtonKind.Bar, MenuArrow = true };
             _copy.Click += (s, e) => ShowCopyMenu(_copy, new Point(0, _copy.Height));
             tip.SetToolTip(_copy, L.T("Markierte Aktion oder ganze Liste in andere Profile kopieren"));
             left.Controls.AddRange(new Control[] { add, _edit, _remove, _up, _down, _copy, _test });
@@ -340,6 +340,12 @@ namespace MonitorDimmer
             _up.Enabled = idx > 0;
             _down.Enabled = idx >= 0 && idx < lv.Items.Count - 1;
             _test.Enabled = lv.Items.Count > 0;
+            // Grund als Tooltip, solange ein Knopf nicht verfügbar ist („Knopfgröße und Aussehen“)
+            string none = idx < 0 ? L.T("Erst eine Aktion markieren") : null;
+            _edit.DisabledReason = _remove.DisabledReason = none;
+            _up.DisabledReason = none ?? L.T("Steht schon ganz oben");
+            _down.DisabledReason = none ?? L.T("Steht schon ganz unten");
+            _test.DisabledReason = L.T("Die Liste ist leer");
         }
 
         private void Select(ListView lv, int index)
@@ -608,8 +614,8 @@ namespace MonitorDimmer
 
             _valueLabel = new Label { AutoSize = true, ForeColor = Ui.Text, Location = new Point(x, y + S(4)) };
             Controls.Add(_valueLabel);
-            _browse = new ModernButton("", '', false, k);
-            _browse.Location = new Point(x + w - _browse.Width, y - S(6));
+            _browse = new ModernButton("", '', false, k) { Kind = ButtonKind.Row, HeightUnits = 32 }; // Symbolknopf neben dem Feld: quadratisch, so hoch wie das Feld
+            _browse.Location = new Point(x + w - _browse.Width, y); // oben und unten bündig mit dem Feld
             _browse.Click += (s, e) => Browse();
             new ModernToolTip().SetToolTip(_browse, L.T("Datei auswählen"));
             Controls.Add(_browse);
@@ -627,7 +633,8 @@ namespace MonitorDimmer
             Controls.Add(_hint);
 
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            var ok = new ModernButton(L.T("Übernehmen"), '', true, k); // Unterdialog speichert nichts selbst
+            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k); // Unterdialog speichert nichts selbst; Primärknopf mit Haken
+            ModernButton.SameWidth(cancel, ok); // Knopfpaar gleich breit
             int by = ClientSize.Height - S(18) - cancel.Height;
             ok.Location = new Point(x + w - ok.Width, by);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, by);

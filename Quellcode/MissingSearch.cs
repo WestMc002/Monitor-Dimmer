@@ -276,6 +276,8 @@ namespace MonitorDimmer
         public List<string> Additions = new List<string>();
         /// <summary>Ordner, die nicht mehr vorgeschlagen werden sollen.</summary>
         public List<string> Ignore = new List<string>();
+        /// <summary>Als Ansicht im Hauptfenster (ab 2.106): „Übernehmen“ (true) bzw. „Abbrechen“ (false) gewählt.</summary>
+        public event Action<bool> Done;
 
         public GameScanDialog(List<GameScan.Result> results, List<string> roots, string profileTitle, Icon icon)
         {
@@ -338,12 +340,14 @@ namespace MonitorDimmer
             _grid.DefaultCellStyle.Padding = new Padding(S(4), 0, S(4), 0);
             _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(237, 237, 237); // Windows-11-Markierung (dezent grau)
             _grid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(27, 27, 27);
-            var colUse = new DataGridViewCheckBoxColumn { HeaderText = L.T("Übernehmen"), FillWeight = 9, ToolTipText = L.T("Klicken: alle an- oder abhaken") };
+            var colUse = new DataGridViewCheckBoxColumn { HeaderText = L.T("Übernehmen"), FillWeight = 9, ReadOnly = true, ToolTipText = L.T("Klicken: alle an- oder abhaken") };
             var colKind = new DataGridViewTextBoxColumn { HeaderText = L.T("Art"), ReadOnly = true, FillWeight = 8 };
             var colName = new DataGridViewTextBoxColumn { HeaderText = L.T("Spiel"), ReadOnly = true, FillWeight = 20 };
             var colOld = new DataGridViewTextBoxColumn { HeaderText = L.T("Bisher"), ReadOnly = true, FillWeight = 25 };
-            var colNew = new DataGridViewComboBoxColumn { HeaderText = L.T("Programm"), FillWeight = 38, FlatStyle = FlatStyle.Flat };
-            var colIgnore = new DataGridViewCheckBoxColumn { HeaderText = L.T("Nicht mehr vorschlagen"), FillWeight = 12 };
+            // Programm: Auswahlfeld im Windows-11-Stil (Text links, Chevron rechts, Auswahl über ein Menü mit Auswahlpunkt;
+            // ab 2.106 statt der Windows-Klappliste der Tabelle)
+            var colNew = new DataGridViewTextBoxColumn { HeaderText = L.T("Programm"), FillWeight = 38, ReadOnly = true };
+            var colIgnore = new DataGridViewCheckBoxColumn { HeaderText = L.T("Nicht mehr vorschlagen"), FillWeight = 12, ReadOnly = true }; // Kästchen schaltet der Klick selbst (eigene Darstellung)
             _grid.Columns.AddRange(new DataGridViewColumn[] { colUse, colKind, colName, colOld, colNew, colIgnore });
             // Kästchen links in der Spalte, damit der Spaltentitel genau über dem Inhalt beginnt (ab 2.97)
             foreach (var col in new DataGridViewColumn[] { colUse, colIgnore })
@@ -352,6 +356,7 @@ namespace MonitorDimmer
                 col.DefaultCellStyle.Padding = new Padding(S(4), 0, 0, 0);
             }
             colOld.DefaultCellStyle.ForeColor = Color.FromArgb(97, 97, 97);
+            colNew.DefaultCellStyle.Padding = new Padding(S(4), 0, S(32), 0); // Platz für den Chevron
 
             var ordered = missing.Where(r => r.Candidates.Count > 0).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
                 .Concat(fresh.OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -366,25 +371,21 @@ namespace MonitorDimmer
                 row.Cells[1].Style.ForeColor = isNew ? Color.FromArgb(15, 123, 15) : Color.FromArgb(196, 43, 28);
                 row.Cells[2].Value = r.Name;
                 row.Cells[3].Value = isNew ? r.Folder : r.OldPath;
-                var combo = (DataGridViewComboBoxCell)row.Cells[4];
+                var program = row.Cells[4];
                 if (r.Candidates.Count > 0)
                 {
-                    foreach (var c in r.Candidates) combo.Items.Add(c);
-                    combo.Value = r.Candidates[0];
+                    program.Value = r.Candidates[0];
                     row.Cells[0].Value = !isNew;
                 }
                 else
                 {
-                    string none = L.T("(nicht gefunden)");
-                    combo.Items.Add(none);
-                    combo.Value = none;
-                    combo.ReadOnly = true;
+                    program.Value = L.T("(nicht gefunden)");
                     row.Cells[0].Value = false;
-                    row.Cells[0].ReadOnly = true;
+                    row.Cells[0].Tag = Off; // nicht verfügbar
                     row.DefaultCellStyle.ForeColor = Color.FromArgb(157, 157, 157);
                 }
                 row.Cells[5].Value = false;
-                if (!isNew) row.Cells[5].ReadOnly = true;
+                if (!isNew) row.Cells[5].Tag = Off;
             }
             // Ein Haken bei "Nicht mehr vorschlagen" nimmt den Haken bei "Übernehmen" weg und umgekehrt
             _grid.CurrentCellDirtyStateChanged += (s, e) => { if (_grid.IsCurrentCellDirty) _grid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
@@ -393,10 +394,73 @@ namespace MonitorDimmer
                 if (e.RowIndex < 0) return;
                 var row = _grid.Rows[e.RowIndex];
                 if (e.ColumnIndex == 5 && IsChecked(row.Cells[5])) row.Cells[0].Value = false;
-                if (e.ColumnIndex == 0 && IsChecked(row.Cells[0]) && !row.Cells[5].ReadOnly) row.Cells[5].Value = false;
+                if (e.ColumnIndex == 0 && IsChecked(row.Cells[0]) && !IsOff(row.Cells[5])) row.Cells[5].Value = false;
                 UpdateToggle();
             };
             _grid.DataError += (s, e) => { e.ThrowException = false; };
+            // Auswahlfeld „Programm“: Chevron zeichnen, Klick (oder Alt+↓/F4) öffnet das Menü
+            _grid.CellPainting += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex != 4 || Choices(e.RowIndex) < 2) return;
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+                int gs = S(12);
+                using (var img = MenuHelper.Glyph('\uE70D', Theme.Map(Color.FromArgb(97, 97, 97)), gs))
+                    if (img != null) e.Graphics.DrawImage(img, e.CellBounds.Right - S(12) - gs, e.CellBounds.Top + (e.CellBounds.Height - gs) / 2, gs, gs);
+                e.Handled = true;
+            };
+            // Kästchen im Windows-11-Stil (abgerundet, angehakt in der Akzentfarbe mit weißem Haken) statt der alten
+            // Windows-Kästchen; nicht verfügbar grau (ab 2.106)
+            _grid.CellPainting += (s, e) =>
+            {
+                if (e.RowIndex < 0 || (e.ColumnIndex != 0 && e.ColumnIndex != 5)) return;
+                e.PaintBackground(e.ClipBounds, (e.State & DataGridViewElementStates.Selected) != 0);
+                var cell = _grid.Rows[e.RowIndex].Cells[e.ColumnIndex];
+                bool on = IsChecked(cell), off = IsOff(cell);
+                int bs = S(20);
+                var box = new RectangleF(e.CellBounds.Left + S(4) + 0.5f, e.CellBounds.Top + (e.CellBounds.Height - bs) / 2 + 0.5f, bs - 1, bs - 1);
+                var g = e.Graphics;
+                var mode = g.SmoothingMode;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var path = MonitorForm.Rounded(box, 4 * k))
+                {
+                    if (on && !off)
+                        using (var b = new SolidBrush(Ui.Primary)) g.FillPath(b, path);
+                    else
+                    {
+                        using (var b = new SolidBrush(off ? Theme.Map(Color.FromArgb(243, 243, 243)) : Ui.Card)) g.FillPath(b, path);
+                        using (var pen = new Pen(off ? Theme.Map(Color.FromArgb(200, 200, 200)) : Theme.Map(Color.FromArgb(133, 133, 133)))) g.DrawPath(pen, path);
+                    }
+                }
+                g.SmoothingMode = mode;
+                if (on)
+                {
+                    int cs = S(12);
+                    using (var img = MenuHelper.Glyph('\uE73E', off ? Ui.Disabled : Ui.PrimaryText, cs))
+                        if (img != null) g.DrawImage(img, (int)box.Left + (bs - cs) / 2, (int)box.Top + (bs - cs) / 2, cs, cs);
+                }
+                e.Handled = true;
+            };
+            _grid.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Escape && !TopLevel) { Finish(false); e.Handled = true; }
+                var cur = _grid.CurrentCell;
+                if (e.KeyCode == Keys.Space && cur != null && (cur.ColumnIndex == 0 || cur.ColumnIndex == 5)) { Toggle(cur.RowIndex, cur.ColumnIndex); e.Handled = true; }
+            };
+            _grid.CellMouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.RowIndex >= 0 && (e.ColumnIndex == 0 || e.ColumnIndex == 5)) Toggle(e.RowIndex, e.ColumnIndex);
+                if (e.Button == MouseButtons.Left && e.RowIndex >= 0 && e.ColumnIndex == 4) ShowProgramMenu(e.RowIndex);
+            };
+            _grid.CellMouseEnter += (s, e) =>
+            {
+                _grid.Cursor = e.RowIndex >= 0 && e.ColumnIndex == 4 && Choices(e.RowIndex) > 1 ? Cursors.Hand : Cursors.Default;
+            };
+            _grid.KeyDown += (s, e) =>
+            {
+                var cell = _grid.CurrentCell;
+                if (cell == null || cell.ColumnIndex != 4) return;
+                if (e.KeyCode == Keys.F4 || (e.Alt && e.KeyCode == Keys.Down)) { ShowProgramMenu(cell.RowIndex); e.Handled = true; }
+            };
 
             var body = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(243, 243, 243), Padding = new Padding(S(28), 0, S(28), 0) };
             // ab 2.96 „Listen in Karten“: Überschrift über der Karte, die Tabelle mit Spaltenkopf ist die Karte
@@ -418,10 +482,12 @@ namespace MonitorDimmer
             var actions = new Panel { Dock = DockStyle.Bottom, Height = S(72), BackColor = Color.FromArgb(243, 243, 243) };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = Color.FromArgb(243, 243, 243), Padding = new Padding(0, S(16), 0, 0) };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, BackColor = Color.FromArgb(243, 243, 243), Padding = new Padding(0, S(16), 0, 0) };
-            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
-            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k) { Margin = new Padding(0) };
-            ok.Click += (s, e) => { Collect(); DialogResult = DialogResult.OK; Close(); };
-            _allNew = new ModernButton(L.T("Alle neuen anhaken"), '\uE73A', false, k);
+            var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k);
+            var ok = new ModernButton(L.T("Übernehmen"), '\uE73E', true, k) { Margin = new Padding(0) }; // Primärknopf mit Haken
+            ModernButton.SameWidth(cancel, ok); // Knopfpaar 120 × 36, gleich breit
+            ok.Click += (s, e) => { Collect(); Finish(true); };
+            cancel.Click += (s, e) => Finish(false);
+            _allNew = new ModernButton(L.T("Alle neuen anhaken"), '\uE73A', false, k) { Kind = ButtonKind.Bar };
             var allNew = _allNew;
             allNew.Click += (s, e) =>
             {
@@ -438,7 +504,7 @@ namespace MonitorDimmer
             {
                 if (column != 0) return;
                 _grid.EndEdit();
-                var rows = _grid.Rows.Cast<DataGridViewRow>().Where(r => !r.Cells[0].ReadOnly && !IsChecked(r.Cells[5])).ToList();
+                var rows = _grid.Rows.Cast<DataGridViewRow>().Where(r => !IsOff(r.Cells[0]) && !IsChecked(r.Cells[5])).ToList();
                 bool check = rows.Any(r => !IsChecked(r.Cells[0]));
                 foreach (var gridRow in rows) gridRow.Cells[0].Value = check;
                 UpdateToggle();
@@ -459,7 +525,7 @@ namespace MonitorDimmer
             Controls.Add(head);
             Controls.Add(new SignatureFooter(k));
             CancelButton = cancel;
-            Shown += (s, e) => { _grid.ClearSelection(); _grid.CurrentCell = null; };
+            Shown += (s, e) => ResetSelection();
             Theme.Apply(this);
         }
 
@@ -487,9 +553,75 @@ namespace MonitorDimmer
             if (_allNew != null) _allNew.Text = L.T(AllNewChecked() ? "Alle neuen abhaken" : "Alle neuen anhaken");
         }
 
+        private const string Off = "off";
+
+        /// <summary>Kästchen nicht verfügbar (z. B. kein Programm gefunden).</summary>
+        private static bool IsOff(DataGridViewCell c) { return (c.Tag as string) == Off; }
+
+        /// <summary>Kästchen umschalten (Klick oder Leertaste); die Spalten sind für die Tabelle schreibgeschützt.</summary>
+        private void Toggle(int row, int column)
+        {
+            var cell = _grid.Rows[row].Cells[column];
+            if (IsOff(cell)) return;
+            cell.Value = !IsChecked(cell);
+            _grid.InvalidateCell(cell);
+        }
+
         private static bool IsChecked(DataGridViewCell c)
         {
             return c.Value is bool && (bool)c.Value;
+        }
+
+        /// <summary>Keine Zeile markiert (nach dem Öffnen).</summary>
+        internal void ResetSelection()
+        {
+            _grid.ClearSelection();
+            _grid.CurrentCell = null;
+        }
+
+        /// <summary>Fertig: als eigenes Fenster schließen, als Ansicht im Hauptfenster Done melden.</summary>
+        private void Finish(bool ok)
+        {
+            if (TopLevel)
+            {
+                DialogResult = ok ? DialogResult.OK : DialogResult.Cancel;
+                Close();
+            }
+            else if (Done != null) Done(ok);
+        }
+
+        /// <summary>Zahl der gefundenen Programme der Zeile (ab 2 gibt es eine Auswahl).</summary>
+        private int Choices(int rowIndex)
+        {
+            var r = _grid.Rows[rowIndex].Tag as GameScan.Result;
+            return r == null ? 0 : r.Candidates.Count;
+        }
+
+        /// <summary>Menü mit Auswahlpunkt unter der Zelle „Programm“ (reicht der Platz nicht: darüber), wie die anderen
+        /// Auswahlfelder („Auswahlfelder im Windows-11-Stil“).</summary>
+        private void ShowProgramMenu(int rowIndex)
+        {
+            if (Choices(rowIndex) < 2) return;
+            var row = _grid.Rows[rowIndex];
+            var r = (GameScan.Result)row.Tag;
+            string current = row.Cells[4].Value as string;
+            var mb = new ModernMenuBuilder(_grid);
+            var menu = mb.CreateMenu();
+            foreach (var candidate in r.Candidates)
+            {
+                string c = candidate;
+                var it = mb.Item(c, '\0', () =>
+                {
+                    row.Cells[4].Value = c;
+                    _grid.InvalidateCell(4, rowIndex);
+                });
+                it.Checked = string.Equals(c, current, StringComparison.OrdinalIgnoreCase);
+                it.Radio = true;
+                menu.Items.Add(it);
+            }
+            menu.Closed += (s, e) => _grid.BeginInvoke(new Action(menu.Dispose));
+            Rectangle cell = _grid.GetCellDisplayRectangle(4, rowIndex, false);
+            MenuHelper.ShowOnScreen(menu, _grid, new Point(cell.Left, cell.Bottom + S(2)), false);
         }
 
         private void Collect()

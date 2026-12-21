@@ -141,8 +141,7 @@ namespace MonitorDimmer
         }
 
         /// <summary>Gleicher deutscher Text mit anderer Bedeutung (z. B. „Abbrechen“ als Knopf „Abort“): der Kontext wird
-        /// nie angezeigt, er trennt nur die Einträge in den Tabellen; dort steht der Eintrag als { K("Text", "Kontext"),
-        /// "Übersetzung" }. Rückfall wie in der Referenz (KeePass Fluent Theme 1.81): Zielsprache, Englisch (beide mit
+        /// nie angezeigt, er trennt nur die Einträge in den Tabellen; dort ist K(Text, Kontext) der Schlüssel. Rückfall wie in der Referenz (KeePass Fluent Theme 1.81): Zielsprache, Englisch (beide mit
         /// Kontext), dann der deutsche Text.</summary>
         internal static string T(string de, string context)
         {

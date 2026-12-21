@@ -5,7 +5,7 @@
 //
 // Englisch: deutscher Text → Übersetzung. Auch Rückfall für Texte, die in einer anderen Sprache noch fehlen.
 // Platzhalter wie {0} bleiben gleich. Neue Texte immer gleich hier mit englischer Übersetzung anlegen.
-// Einträge mit Kontext stehen als { K("Text", "Kontext"), "…" } und gehören zu L.T("Text", "Kontext").
+// Einträge mit Kontext verwenden als Schlüssel K(Text, Kontext) und gehören zu L.T(Text, Kontext).
 
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,12 @@ namespace MonitorDimmer
             { "Der Monitor Dimmer läuft bereits (Symbol im Infobereich der Taskleiste).", "Monitor Dimmer is already running (icon in the notification area of the taskbar)." },
             { "Der Monitor Dimmer konnte nicht starten:", "Monitor Dimmer could not start:" },
             { "Abbrechen", "Cancel" },
+            { "Erst ein Spiel markieren", "Select a game first" },
+            { "Erst eine Aktion markieren", "Select an action first" },
+            { "Erst ein Tastenkürzel markieren", "Select a hotkey first" },
+            { "Steht schon ganz oben", "Already at the top" },
+            { "Steht schon ganz unten", "Already at the bottom" },
+            { "Die Liste ist leer", "The list is empty" },
             { "Ja", "Yes" },
             { "Nein", "No" },
             { "Wiederholen", "Retry" },

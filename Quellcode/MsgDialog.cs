@@ -93,7 +93,8 @@ namespace MonitorDimmer
             text = (text ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n");
 
             // Breite nach Textlänge: mindestens 420, höchstens 600 × Skalierung
-            int minW = S(420), maxW = S(600);
+            int count = buttons == MessageBoxButtons.YesNoCancel || buttons == MessageBoxButtons.AbortRetryIgnore ? 3 : buttons == MessageBoxButtons.OK ? 1 : 2;
+            int minW = Math.Max(S(420), 2 * pad + count * S(120) + (count - 1) * S(10)), maxW = Math.Max(S(600), minW); // Platz für die Knöpfe (120 × 36)
             int maxText = maxW - textLeft - pad;
             Size need;
             using (var f = new Font("Segoe UI", 9.5f))
@@ -128,7 +129,7 @@ namespace MonitorDimmer
                 y = _check.Bottom;
             }
 
-            // Schaltflächen rechtsbündig, Reihenfolge wie bei Windows, Mindestbreite 110, Abstand 8
+            // Schaltflächen rechtsbündig, Reihenfolge wie bei Windows, 120 × 36 wie die Fußknöpfe, alle gleich breit, Abstand 10
             var defs = new List<KeyValuePair<string, DialogResult>>();
             switch (buttons)
             {
@@ -146,17 +147,17 @@ namespace MonitorDimmer
             for (int i = 0; i < defs.Count; i++)
             {
                 var b = new ModernButton(defs[i].Key, '\0', i == defIndex, k) { DialogResult = defs[i].Value };
-                b.Width = Math.Max(b.Width, S(110));
                 b.Click += (s, e) => _clicked = true;
                 made.Add(b);
             }
+            ModernButton.SameWidth(made.ToArray());
             int by = y + S(24);
             int bx = width - pad;
             for (int i = made.Count - 1; i >= 0; i--)
             {
                 bx -= made[i].Width;
                 made[i].Location = new Point(bx, by);
-                bx -= S(8);
+                bx -= S(10);
                 Controls.Add(made[i]);
             }
             AcceptButton = made[defIndex];

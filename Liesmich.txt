@@ -7,6 +7,18 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.108          Knöpfe einheitlich: "Abbrechen"/"Speichern" und die
+                 übrigen Knopfpaare 120 x 36, halbfett, "Speichern" mit
+                 Diskette, "Übernehmen" mit Haken; Symbole 16 x 16 genau
+                 mittig. Knopfleisten unter den Listen 36 hoch mit Symbol,
+                 nur die Hauptaktion blau; nicht
+                 verfügbare Knöpfe zeigen den Grund als Tooltip, bei wenig
+                 Platz zuerst nur noch das Symbol der weißen Knöpfe.
+                 Rückfragen mit gleich großen Knöpfen, Knöpfe in Kartenzeilen
+                 32 hoch. "Neue / fehlende suchen...": Das Ergebnis erscheint
+                 im Hauptfenster statt in einem eigenen Fenster; die Auswahl
+                 des Programms öffnet das gleiche Menü wie die anderen
+                 Auswahlfelder, die Kästchen sind im Windows-11-Stil.
   2.105          Statuszeile neu: Meldungen stehen links neben "Abbrechen"
                  und "Speichern" in einer Zeile mit Symbol und Statusfarbe
                  (Erfolg grün, Hinweis in Akzentfarbe, Warnung orange,
@@ -420,6 +432,8 @@ WAS IST NEU
     - Spielordner ohne Eintrag werden als neue Spiele vorgeschlagen, mit der
       wahrscheinlichen Haupt-exe (Installer, Redist, Anti-Cheat usw. werden
       aussortiert, weitere exe-Dateien sind per Auswahlliste wählbar).
+    Das Ergebnis erscheint im Hauptfenster; "Übernehmen" bzw. "Abbrechen"
+    (oder Esc) führt zurück zur Spieleliste.
     Neue Spiele landen im gerade gewählten Profil. "Nicht mehr vorschlagen"
     merkt den Ordner in Default.xml unter <IgnoredGameFolders>.
     Weitere Suchordner optional in Default.xml:

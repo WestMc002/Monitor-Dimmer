@@ -2615,8 +2615,7 @@ else { Start-Program $false }
             Later = new ModernButton(L.T("Später"), '\0', false, k) { Margin = Padding.Empty };
             foreach (var b in new[] { Install, Page, Later })
             {
-                b.HeightUnits = 32;
-                b.UpdateSize();
+                b.Kind = ButtonKind.Row; // Knopf in einer Zeile (32 hoch)
                 Controls.Add(b);
             }
         }
