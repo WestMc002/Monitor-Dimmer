@@ -7,6 +7,21 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.105          Statuszeile neu: Meldungen stehen links neben "Abbrechen"
+                 und "Speichern" in einer Zeile mit Symbol und Statusfarbe
+                 (Erfolg grün, Hinweis in Akzentfarbe, Warnung orange,
+                 Fehler rot). Erfolgsmeldungen verschwinden nach 5 Sekunden,
+                 danach steht wieder die Meldung davor; Warnungen und Fehler
+                 bleiben stehen. Ist der Text gekürzt, steht er ganz im
+                 Tooltip. Ebenso in "Aktion bearbeiten" (Fehler links neben
+                 den Knöpfen, das Fenster ist dadurch etwas niedriger). In
+                 "Tastenkürzel bearbeiten" steht der Hinweis zur Eingabe
+                 direkt über den Knöpfen (bis zwei Zeilen), das "?" neben
+                 der Aktion sitzt wieder mittig. Die Karten der
+                 Einstellungen wachsen mit der Fensterbreite (keine
+                 Höchstbreite mehr). Die Sprache wird als Code bzw. "Auto"
+                 gespeichert. Erstellen.bat findet das Signierskript im
+                 umbenannten Ordner "Globale Signatur".
   2.102          Bestätigung der Aktionen für Adminrechte: Vor dem
                  Bestätigen zeigt Monitor Dimmer alle betroffenen Aktionen
                  und alten Skripte vollständig (lange Listen in Teilen zu je
@@ -314,8 +329,8 @@ WAS IST NEU
   "de", sonst Englisch); fest einstellen im Fenster auf der Seite
   "Allgemein" > Sprache ("Automatisch", "Deutsch", "English"). Die Wahl
   gilt nach "Speichern" und steht in der Konfiguration unter
-  <Language> ("" für Automatisch, sonst der Code, z. B. "de" oder "en";
-  ältere Werte "DE"/"EN" werden weiter gelesen). Weitere Sprachen kommen
+  <Language> ("Auto" für Automatisch, sonst der Code, z. B. "de" oder
+  "en"; ältere Werte wie "", "DE" oder "EN" werden weiter gelesen). Weitere Sprachen kommen
   hinzu, wenn jemand eine Übersetzung beisteuert; fehlt dort ein Text,
   erscheint er englisch. Die Anleitung öffnet sich in der
   eingestellten Sprache (Liesmich.txt bzw. Readme.txt). Meldungen und
@@ -373,7 +388,9 @@ WAS IST NEU
   beendet das Programm ganz.
   "Speichern" und "Abbrechen" stehen einmal unten im Fenster und gelten
   für alle Seiten: Ein Seitenwechsel verwirft nichts, die Änderungen
-  werden über alle Seiten gesammelt und gemeinsam gespeichert. Wer das
+  werden über alle Seiten gesammelt und gemeinsam gespeichert. Links
+  daneben steht die Statuszeile: Erfolgsmeldungen verschwinden nach 5
+  Sekunden, Warnungen und Fehler bleiben stehen. Wer das
   Fenster mit ungespeicherten Änderungen schließt oder das Programm
   beendet, wird gefragt ("Änderungen verwerfen?"). Das Programm läuft
   nach dem Schließen im Infobereich weiter.

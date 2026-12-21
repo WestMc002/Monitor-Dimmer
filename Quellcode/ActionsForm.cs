@@ -554,7 +554,7 @@ namespace MonitorDimmer
                     {
                         string r = ActionExecutor.Execute(a, profileName, true); // von Hand ausgelöst
                         Log.Info("Test-Aktion: {0} -> {1}", ActionTypes.DescribeForLog(a), r);
-                        lines.Add(ActionTypes.Describe(a) + "\n      → " + Texte.FromGerman(r)); // Ergebnis kommt deutsch (Protokoll)
+                        lines.Add(ActionTypes.Describe(a) + "\n      → " + L.Shown(r)); // Ergebnis kommt deutsch (Protokoll)
                     }
                 }
                 finally { Work.Leave(); }
@@ -579,7 +579,8 @@ namespace MonitorDimmer
         private readonly ActionDef _def;
         private readonly ComboBox _type, _value;
         private readonly TextBox _args;
-        private readonly Label _valueLabel, _argsLabel, _hint, _error;
+        private readonly Label _valueLabel, _argsLabel, _hint;
+        private readonly StatusLine _error; // Statuszeile links neben den Knöpfen („Design › Info- und Statuszeilen“)
         private readonly ModernButton _browse;
         private float k = 1f;
 
@@ -596,7 +597,7 @@ namespace MonitorDimmer
             BackColor = Ui.Back;
             Font = new Font("Segoe UI", 9.5f);
             using (var g = CreateGraphics()) k = g.DpiX / 96f;
-            ClientSize = new Size(S(620), S(330));
+            ClientSize = new Size(S(620), S(304)); // ab 2.103 ohne eigene Fehlerzeile (steht links neben den Knöpfen)
 
             int x = S(20), lw = S(130), w = S(580), y = S(20);
             Controls.Add(new Label { Text = L.T("Art"), AutoSize = true, ForeColor = Ui.Text, Location = new Point(x, y + S(7)) }); // mittig zur Auswahlliste (32 hoch)
@@ -624,15 +625,14 @@ namespace MonitorDimmer
 
             _hint = new Label { AutoSize = false, Location = new Point(x + lw, y), Size = new Size(w - lw, S(44)), ForeColor = Ui.Muted, Font = new Font("Segoe UI", 9f) };
             Controls.Add(_hint);
-            y += S(46);
-            _error = new Label { AutoSize = false, Location = new Point(x + lw, y), Size = new Size(w - lw, S(24)), ForeColor = Theme.Map(Color.FromArgb(196, 43, 28)) };
-            Controls.Add(_error);
 
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
             var ok = new ModernButton(L.T("Übernehmen"), '', true, k); // Unterdialog speichert nichts selbst
             int by = ClientSize.Height - S(18) - cancel.Height;
             ok.Location = new Point(x + w - ok.Width, by);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, by);
+            _error = new StatusLine(k) { Bounds = new Rectangle(x, by, cancel.Left - S(12) - x, cancel.Height) };
+            Controls.Add(_error);
             ok.Click += (s, e) => Accept();
             Controls.Add(ok);
             Controls.Add(cancel);
@@ -679,7 +679,7 @@ namespace MonitorDimmer
             bool browse = (t.Id == "StartProgram" || t.Id == "KillProcess") && !t.NoValue;
             _browse.Visible = browse;
             _value.Width = (S(580) - S(130)) - (browse ? _browse.Width + S(8) : 0);
-            _error.Text = "";
+            _error.SetMessage("", StatusKind.Info);
 
             Cursor = Cursors.WaitCursor;
             List<SystemLists.Item> items;
@@ -739,11 +739,9 @@ namespace MonitorDimmer
         {
             var t = Type;
             string v = t.NoValue ? "" : GetValue();
-            if (v.Length == 0 && !t.NoValue) { _error.Text = L.F("Bitte „{0}“ angeben.", t.ValueLabel); _value.Focus(); return; }
-            if (t.Id == "PowerPlan") { Guid g; if (!Guid.TryParse(v, out g)) { _error.Text = L.T("Bitte einen Energiesparplan aus der Liste wählen."); return; } }
-            if (t.Id == "Wait") { int s; if (!int.TryParse(v, out s) || s < 0 || s > 60) { _error.Text = L.T("Bitte 0 bis 60 Sekunden angeben."); return; } }
-            if (t.Id == "StartProgram" && !File.Exists(Environment.ExpandEnvironmentVariables(v.Trim('"'))))
-                _error.Text = L.T("Hinweis: Datei existiert (noch) nicht.");
+            if (v.Length == 0 && !t.NoValue) { _error.SetMessage(L.F("Bitte „{0}“ angeben.", t.ValueLabel), StatusKind.Error); _value.Focus(); return; }
+            if (t.Id == "PowerPlan") { Guid g; if (!Guid.TryParse(v, out g)) { _error.SetMessage(L.T("Bitte einen Energiesparplan aus der Liste wählen."), StatusKind.Error); return; } }
+            if (t.Id == "Wait") { int s; if (!int.TryParse(v, out s) || s < 0 || s > 60) { _error.SetMessage(L.T("Bitte 0 bis 60 Sekunden angeben."), StatusKind.Error); return; } }
             _def.Type = t.Id;
             _def.Value = v;
             _def.Arguments = t.HasArguments ? _args.Text.Trim() : "";

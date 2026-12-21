@@ -39,8 +39,8 @@ and English. By default the Windows display language decides (German for
 "de", otherwise English). To set it permanently: "General" page > Language in
 the window ("Automatic", "Deutsch", "English"). The choice applies after
 "Save" and is stored in the configuration
-as <Language> ("" for automatic, otherwise the code, e.g. "de" or "en";
-older values "DE"/"EN" are still read). More languages are added when someone
+as <Language> ("Auto" for automatic, otherwise the code, e.g. "de" or "en";
+older values such as "", "DE" or "EN" are still read). More languages are added when someone
 contributes a translation; texts missing there appear in English. The manual opens in the selected language
 (Liesmich.txt or Readme.txt).
 Messages and results of actions (also "Test now" and the reasons from the
@@ -131,7 +131,9 @@ FEATURES
   completely.
   "Save" and "Cancel" appear once at the bottom of the window and apply to
   all pages: switching pages discards nothing, the changes of all pages are
-  collected and saved together. Closing the window with unsaved changes or
+  collected and saved together. The status line to the left of the buttons
+  shows the result: success messages disappear after 5 seconds, warnings and
+  errors stay. Closing the window with unsaved changes or
   exiting the program asks first ("Discard the changes?"). After closing the
   window, the program keeps running in the notification area.
 - Tray menu:

@@ -5,7 +5,7 @@
 //
 // Englisch: deutscher Text → Übersetzung. Auch Rückfall für Texte, die in einer anderen Sprache noch fehlen.
 // Platzhalter wie {0} bleiben gleich. Neue Texte immer gleich hier mit englischer Übersetzung anlegen.
-// Einträge „Text + Ctx + Kontext“ gehören zu L.T(text, kontext).
+// Einträge mit Kontext stehen als { K("Text", "Kontext"), "…" } und gehören zu L.T("Text", "Kontext").
 
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ namespace MonitorDimmer
             { "Ja", "Yes" },
             { "Nein", "No" },
             { "Wiederholen", "Retry" },
-            { "Abbrechen" + Ctx + "Abbruch", "Abort" },
+            { K("Abbrechen", "Abbruch"), "Abort" },
             { "Ignorieren", "Ignore" },
             { "keine Tasten angegeben", "no keys specified" },
             { "unbekannte Taste „{0}“", "unknown key \"{0}\"" },
@@ -195,7 +195,6 @@ namespace MonitorDimmer
             { "Bitte „{0}“ angeben.", "Please fill in \"{0}\"." },
             { "Bitte einen Energiesparplan aus der Liste wählen.", "Please choose a power plan from the list." },
             { "Bitte 0 bis 60 Sekunden angeben.", "Please enter 0 to 60 seconds." },
-            { "Hinweis: Datei existiert (noch) nicht.", "Note: the file does not exist (yet)." },
             { "Programme, bei denen ein Profil automatisch aktiv wird", "Programs that activate a profile automatically" },
             { "Neue / fehlende suchen...", "Find new / missing..." },
             { "Spiele", "Games" },
@@ -371,7 +370,7 @@ namespace MonitorDimmer
             { "{0} neue Spiele", "{0} new games" },
             { "{0} von {1} fehlenden gefunden", "{0} of {1} missing found" },
             { "Anordnung, Helligkeit und Kontrast der Monitore und Werte je Profil", "Arrangement, brightness and contrast of the monitors and values per profile" },
-            { "Aktualisieren" + Ctx + "Anzeige", "Refresh" },
+            { K("Aktualisieren", "Anzeige"), "Refresh" },
             { "Nummern ausblenden", "Hide numbers" },
             { "Nummern auf Monitoren zeigen", "Show numbers on monitors" },
             { "Die große Nummer entspricht Handle=\"...\" in der Konfiguration (Datenordner\\Configurations\\Default.xml).\nSolange diese Seite zu sehen ist, steht sie auch groß auf jedem Monitor. Ein Klick auf die Einblendung blendet sie aus.", "The large number matches Handle=\"...\" in the configuration (data folder\\Configurations\\Default.xml).\nWhile this page is shown, it is also displayed large on each monitor. Click the overlay to hide it." },

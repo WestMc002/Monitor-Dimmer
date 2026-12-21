@@ -915,7 +915,7 @@ namespace MonitorDimmer
                 if (blocker != null)
                 {
                     Log.Warn("Autostart nicht eingerichtet: {0}", blocker);
-                    MessageBox.Show(Texte.FromGerman(blocker), "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(L.Shown(blocker), "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
                 if (MessageBox.Show(L.T("Monitor Dimmer startet dann bei jeder Anmeldung mit Administratorrechten, damit Aktionen wie „Dienst beenden“ ohne Rückfrage laufen.\r\n\r\nMit Adminrechten laufen solche Aktionen nur, wenn sie unter „Aktionen“ gespeichert (bestätigt) sind. Programme startet Monitor Dimmer immer ohne Adminrechte.\r\n\r\nAutostart mit Adminrechten einrichten?"), "Monitor Dimmer",
@@ -1208,7 +1208,7 @@ namespace MonitorDimmer
             {
                 if (languageChanged)
                 {
-                    AppConfig.SetRootValue(_configPath, "Language", L.StoreSetting(v.Language));
+                    AppConfig.SetRootValue(_configPath, "Language", L.ParseSetting(v.Language)); // Code oder „Auto“
                     Log.Info("Sprache: {0}", v.Language);
                 }
                 if (_config.SmoothTransition != v.Smooth)
@@ -1275,7 +1275,7 @@ namespace MonitorDimmer
                 if (sealError != null)
                 {
                     Log.Warn("Prüfwert der Aktionen: {0}", sealError);
-                    ShowBalloon(L.F("Aktionen gespeichert, aber nicht für Adminrechte bestätigt: {0}\r\nAktionen wie „Dienst beenden“ laufen mit Adminrechten erst nach der Bestätigung.", Texte.FromGerman(sealError)), ToolTipIcon.Warning);
+                    ShowBalloon(L.F("Aktionen gespeichert, aber nicht für Adminrechte bestätigt: {0}\r\nAktionen wie „Dienst beenden“ laufen mit Adminrechten erst nach der Bestätigung.", L.Shown(sealError)), ToolTipIcon.Warning);
                 }
                 ActionSeal.SetConfig(_config, _configPath, _resourcesDir);
                 return null;
@@ -1344,7 +1344,7 @@ namespace MonitorDimmer
             if (changes.Count > 0) Log.Warn("Seit der letzten Bestätigung geändert: {0}", string.Join("; ", changes));
             string text = L.T("Aktionen wie „Dienst beenden“ sind für Adminrechte nicht bestätigt und werden übersprungen.\r\nKlicken, um die Aktionen zu prüfen und zu speichern.");
             if (changes.Count > 0)
-                text = L.F("Geändert: {0}", string.Join("; ", changes.Take(2).Select(c => Texte.FromGerman(c))) + (changes.Count > 2 ? " …" : "")) + "\r\n" + text;
+                text = L.F("Geändert: {0}", string.Join("; ", changes.Take(2).Select(c => L.Shown(c))) + (changes.Count > 2 ? " …" : "")) + "\r\n" + text;
             ShowBalloon(text, ToolTipIcon.Warning);
             _balloonOpensActions = true;
         }
@@ -1361,7 +1361,7 @@ namespace MonitorDimmer
             IWin32Window owner = _main != null && !_main.IsDisposed && _main.Visible ? _main : null;
             string head = L.T("Mit Administratorrechten laufen diese Aktionen nur, wenn Sie sie hier bestätigen:");
             if (changes != null && changes.Count > 0)
-                head = L.F("Geändert: {0}", string.Join("; ", changes.Select(c => Texte.FromGerman(c)))) + "\r\n\r\n" + head;
+                head = L.F("Geändert: {0}", string.Join("; ", changes.Select(c => L.Shown(c)))) + "\r\n\r\n" + head;
             for (int i = 0; i < parts; i++)
             {
                 var chunk = lines.Skip(i * part).Take(part).Select(l => "• " + l);

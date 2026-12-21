@@ -110,7 +110,7 @@ namespace MonitorDimmer
             catch { return true; }
         }
 
-        public static string NotConfirmed { get { return "mit Adminrechten nicht bestätigt (Aktionen öffnen, prüfen und speichern)"; } } // deutsch (Protokoll), Anzeige über Texte.FromGerman
+        public static string NotConfirmed { get { return "mit Adminrechten nicht bestätigt (Aktionen öffnen, prüfen und speichern)"; } } // deutsch (Protokoll), Anzeige über L.Shown
 
         /// <summary>
         /// Vor einer Aktion aus dem Profilwechsel: null = darf laufen, sonst der Grund für „übersprungen“.
@@ -328,7 +328,7 @@ namespace MonitorDimmer
 
         /// <summary>
         /// Was hat sich seit der letzten Bestätigung geändert? Je Eintrag deutsch (Protokoll), Anzeige über
-        /// Texte.FromGerman. Leer, wenn nichts abweicht, keine Bestätigung gespeichert ist oder sie aus 2.101 oder älter
+        /// L.Shown. Leer, wenn nichts abweicht, keine Bestätigung gespeichert ist oder sie aus 2.101 oder älter
         /// stammt (ohne Teil-Prüfwerte).
         /// </summary>
         public static List<string> Changes(AppConfig config, string configPath, string resources)
@@ -384,7 +384,7 @@ namespace MonitorDimmer
         /// Globale Vorgabe „Bestätigung über einen Prüfwert“ (ab 2.102): bestätigt wird genau der angezeigte Stand
         /// (Momentaufnahme vor der Rückfrage, nach „Ja“ nachgeprüft, bei einer Abweichung neu gefragt); confirm zeigt
         /// die vollständige Liste (in Teilen) und liefert true, wenn alle Teile bestätigt sind.
-        /// Rückgabe null = gespeichert bzw. nicht nötig, sonst eine Meldung (deutsch, Anzeige über Texte.FromGerman).
+        /// Rückgabe null = gespeichert bzw. nicht nötig, sonst eine Meldung (deutsch, Anzeige über L.Shown).
         /// </summary>
         public static string Save(AppConfig config, string configPath, string resources, Func<List<string>, bool> confirm)
         {
@@ -617,7 +617,7 @@ namespace MonitorDimmer
         /// <summary>Zeitlimit für die Musterprüfungen: lieber „nicht eindeutig prüfbar“ als eine hängende Prüfung.</summary>
         private static readonly TimeSpan RxTimeout = TimeSpan.FromMilliseconds(250);
 
-        // Gründe der Prüfung werden deutsch erzeugt (Protokoll) und für die Anzeige über Texte.FromGerman übersetzt
+        // Gründe der Prüfung werden deutsch erzeugt (Protokoll) und für die Anzeige über L.Shown übersetzt
         private static string RxTimeoutReason { get { return "Aufruf nicht eindeutig prüfbar (die Prüfung hat das Zeitlimit überschritten) – läuft deshalb nicht mit Adminrechten"; } }
 
         private static string ProfileShell(string cmd)

@@ -40,8 +40,6 @@ namespace MonitorDimmer
         /// Konfiguration steht für „Automatisch“ wie bisher ein leerer Wert.</summary>
         internal const string AutoSetting = "Auto";
 
-        /// <summary>Trennzeichen zwischen Text und Kontext in den Tabellen (siehe T(de, context)).</summary>
-        internal const string Ctx = "\u001F";
 
         private static readonly Dictionary<string, string> s_en;
         private static readonly Language[] s_languages;
@@ -53,7 +51,9 @@ namespace MonitorDimmer
         {
             s_en = En();
             // Feste Reihenfolge im Sprachmenü: de, en, fr, es, pt-BR, pt-PT, it, ru, pl, sk, nl, zh-Hans, ja, tr –
-            // nur die vorhandenen. Eine neue Sprache (L.<Code>.cs) kommt hier an ihren festen Platz.
+            // nur die vorhandenen. Eine neue Sprache (L.<Code>.cs) kommt hier an ihren festen Platz, z. B.
+            // new Language("fr", "Français", Fr()). Vorlage für Übersetzer und L.<Code>.cs aus der ausgefüllten
+            // Vorlage: gemeinsames Skript Globale Vorgaben\Werkzeuge\Uebersetzung.py (Regel „Sprachen“).
             s_languages = new Language[] {
                 new Language("de", "Deutsch", null),
                 new Language("en", "English", s_en)
@@ -122,26 +122,11 @@ namespace MonitorDimmer
         }
 
         /// <summary>Wert aus der Konfiguration: Code einer vorhandenen Sprache (auch „DE“/„EN“ älterer Versionen),
-        /// sonst „Auto“.</summary>
+        /// sonst „Auto“ (auch für leer, so speicherte 2.102 „Automatisch“). Gespeichert wird genau dieser Wert.</summary>
         internal static string ParseSetting(string value)
         {
             Language l = Find(value);
             return l != null ? l.Code : AutoSetting;
-        }
-
-        /// <summary>Wert für die Konfiguration: Code der Sprache, für „Automatisch“ leer (so verstehen ihn auch
-        /// ältere Versionen).</summary>
-        internal static string StoreSetting(string setting)
-        {
-            string s = ParseSetting(setting);
-            return s == AutoSetting ? "" : s;
-        }
-
-        /// <summary>Name für das Sprachmenü: Name der Sprache in ihr selbst, „Automatisch (…)“ mit der erkannten Sprache.</summary>
-        internal static string SettingName(string setting)
-        {
-            string s = ParseSetting(setting);
-            return s == AutoSetting ? F("Automatisch ({0})", AutoLanguage.NativeName) : Find(s).NativeName;
         }
 
         /// <summary>Text in der aktuellen Sprache (fehlt er, englisch, sonst deutsch).</summary>
@@ -155,16 +140,27 @@ namespace MonitorDimmer
             return de;
         }
 
-        /// <summary>Gleicher deutscher Text mit anderer Bedeutung: Eintrag „Text + Ctx + Kontext“ in den Tabellen;
-        /// fehlt er, wie T(de). Angezeigt wird nur der Text.</summary>
+        /// <summary>Gleicher deutscher Text mit anderer Bedeutung (z. B. „Abbrechen“ als Knopf „Abort“): der Kontext wird
+        /// nie angezeigt, er trennt nur die Einträge in den Tabellen; dort steht der Eintrag als { K("Text", "Kontext"),
+        /// "Übersetzung" }. Rückfall wie in der Referenz (KeePass Fluent Theme 1.81): Zielsprache, Englisch (beide mit
+        /// Kontext), dann der deutsche Text.</summary>
         internal static string T(string de, string context)
         {
+            if (de == null) return null;
+            if (string.IsNullOrEmpty(context)) return T(de);
             Language cur = s_cur;
-            if (de == null || cur.Map == null) return de;
-            string key = de + Ctx + context, s;
+            if (cur.Map == null) return de;
+            string key = K(de, context), s;
             if (cur.Map.TryGetValue(key, out s)) return s;
             if (cur.Map != s_en && s_en.TryGetValue(key, out s)) return s;
-            return T(de);
+            return de;
+        }
+
+        /// <summary>Tabellenschlüssel für einen Text mit Kontext: Kontext, Trennzeichen U+0004 (wie bei gettext), Text.
+        /// Ohne Kontext ist der Schlüssel der deutsche Text selbst.</summary>
+        internal static string K(string de, string context)
+        {
+            return context + "\u0004" + de;
         }
 
         /// <summary>Text mit Platzhaltern {0}, {1} … in der aktuellen Sprache.</summary>
@@ -173,8 +169,14 @@ namespace MonitorDimmer
             return string.Format(CultureInfo.InvariantCulture, T(de), args);
         }
 
+        /// <summary>Text mit Kontext und Platzhaltern (siehe T(de, context)).</summary>
+        internal static string FC(string de, string context, params object[] args)
+        {
+            return string.Format(CultureInfo.InvariantCulture, T(de, context), args);
+        }
+
         /// <summary>Deutscher Text mit Platzhaltern, unabhängig von der Sprache (Protokoll, Details, Gründe der
-        /// Skriptprüfung; angezeigt über Texte.FromGerman).</summary>
+        /// Skriptprüfung; angezeigt über L.Shown).</summary>
         internal static string De(string de, params object[] args)
         {
             return string.Format(CultureInfo.InvariantCulture, de, args);

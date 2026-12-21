@@ -77,7 +77,7 @@ namespace MonitorDimmer
             // ---------- Allgemein ----------
             var general = NewCard(L.T("Allgemein"));
             _selected = L.ParseSetting(values.Language);
-            _language = new ModernButton(L.SettingName(_selected), '\0', false, k)
+            _language = new ModernButton(LanguageName(_selected), '\0', false, k)
             {
                 Chevron = true,
                 MinWidthUnits = 180,
@@ -210,10 +210,10 @@ namespace MonitorDimmer
             foreach (var option in options)
             {
                 var o = option;
-                var it = mb.Item(L.SettingName(o), '\0', () =>
+                var it = mb.Item(LanguageName(o), '\0', () =>
                 {
                     _selected = o;
-                    _language.Text = L.SettingName(o);
+                    _language.Text = LanguageName(o);
                     Arrange(); // Breite des Auswahlfelds kann sich ändern
                 });
                 it.Checked = o == _selected;
@@ -282,9 +282,16 @@ namespace MonitorDimmer
             return y + S(8);
         }
 
+        /// <summary>Name im Sprachmenü: Name der Sprache in ihr selbst, „Automatisch (…)“ mit der erkannten Sprache.</summary>
+        private static string LanguageName(string setting)
+        {
+            string s = L.ParseSetting(setting);
+            return s == L.AutoSetting ? L.F("Automatisch ({0})", L.AutoLanguage.NativeName) : L.Find(s).NativeName;
+        }
+
         /// <summary>
         /// Karten anordnen: schmal eine Spalte, ab 900 × Skalierung zwei Spalten (jede Karte der Reihe nach in die kürzere),
-        /// Inhaltsbreite höchstens 1200 × Skalierung. Nicht, solange die Seite noch nicht im Fenster sitzt oder minimiert ist.
+        /// keine Höchstbreite (ab 2.103, die Karten wachsen mit der Fensterbreite). Nicht, solange die Seite noch nicht im Fenster sitzt oder minimiert ist.
         /// </summary>
         private void Arrange()
         {
@@ -300,7 +307,7 @@ namespace MonitorDimmer
                 int scrollY = -_body.AutoScrollPosition.Y;
                 _body.SuspendLayout();
                 int pad = S(28), gap = S(16);
-                int W = Math.Min(width - 2 * pad, S(1200));
+                int W = width - 2 * pad;
                 bool two = W >= S(900);
                 int y = S(4) - scrollY;
                 if (two)

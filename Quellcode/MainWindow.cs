@@ -53,8 +53,13 @@ namespace MonitorDimmer
         private readonly UpdateBar _updateBar;
         private Action _updateInstall, _updatePage, _updateLater;
         private bool _navOpen; // eingeklappt, aber vorübergehend ausgeklappt (liegt über dem Inhalt)
-        private readonly Label _message;
-        private readonly Timer _messageTimer = new Timer { Interval = 4000 }; // wie WindowGrid
+        // Statuszeile links neben den Knöpfen (ab 2.103 nach „Design › Info- und Statuszeilen“): Erfolgsmeldungen
+        // verschwinden nach 5 s, danach steht wieder die Meldung davor; Hinweise, Warnungen und Fehler bleiben stehen
+        private readonly StatusLine _message;
+        private readonly Timer _messageTimer = new Timer { Interval = 5000 };
+        private string _prevText = "";
+        private StatusKind _prevKind = StatusKind.Info;
+        private bool _fading; // die Zeile zeigt gerade eine Meldung, die nach 5 s verschwindet
         private readonly Panel _bar;          // unten: Meldung, „Abbrechen“, „Speichern“ für alle Seiten
         private readonly ModernButton _save, _cancel;
         private PageDef _current;
@@ -146,7 +151,7 @@ namespace MonitorDimmer
 
             // ---------- Inhalt und Meldungszeile ----------
             _content = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Back };
-            // ---------- unten: „Abbrechen“ links, „Speichern“ ganz rechts, links davon die Meldung (grün) bzw. der Fehler (rot) ----------
+            // ---------- unten: „Abbrechen“ und „Speichern“ rechts, links davon bis zum Knopf die Statuszeile ----------
             // Abstand nach oben 16 wie bisher auf den Seiten (Knopfzeile unter dem Hinweis), unten 8 bis zum Footer
             _bar = new Panel { Dock = DockStyle.Bottom, BackColor = Ui.Back, Padding = new Padding(S(28), S(16), S(28), S(8)) };
             var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, BackColor = Ui.Back };
@@ -156,20 +161,20 @@ namespace MonitorDimmer
             _save.Click += (s, e) => SaveAll();
             right.Controls.Add(_save);
             right.Controls.Add(_cancel);
-            _message = new Label
-            {
-                Dock = DockStyle.Fill,
-                ForeColor = Ui.Green,
-                BackColor = Ui.Back,
-                TextAlign = ContentAlignment.MiddleRight,
-                Padding = new Padding(0, 0, S(12), 0),
-                AutoEllipsis = true,
-                UseMnemonic = false
-            };
+            _message = new StatusLine(k) { Dock = DockStyle.Fill };
+            var gap = new Panel { Dock = DockStyle.Right, Width = S(12), BackColor = Ui.Back }; // Abstand zum Knopf
             _bar.Controls.Add(_message);
+            _bar.Controls.Add(gap);
             _bar.Controls.Add(right);
             _bar.Height = _bar.Padding.Vertical + _save.Height;
-            _messageTimer.Tick += (s, e) => { _messageTimer.Stop(); _message.Text = ""; };
+            _messageTimer.Tick += (s, e) =>
+            {
+                _messageTimer.Stop();
+                if (!_fading) return;
+                _fading = false;
+                _message.SetMessage(_prevText, _prevKind); // wieder die Meldung davor (oder leer)
+                _prevText = "";
+            };
             CancelButton = _cancel;
             AcceptButton = _save;
 
@@ -284,7 +289,7 @@ namespace MonitorDimmer
             Size = size;
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
             SavePlacement();
-            ShowMessage(L.T("Fenster auf Standardgröße gesetzt."), true);
+            ShowMessage(L.T("Fenster auf Standardgröße gesetzt."), StatusKind.Success);
         }
 
         /// <summary>
@@ -494,7 +499,7 @@ namespace MonitorDimmer
         {
             if (_view != null && _current == page) { _view.Focus(); return; }
             HideView();
-            if (_message.ForeColor != Ui.Red) _message.Text = ""; // ein Fehler bleibt stehen, bis er behoben ist
+            if (_message.Kind != StatusKind.Error && _message.Kind != StatusKind.Warning) ShowMessage("", StatusKind.Info); // Fehler und Warnungen bleiben stehen
             Form f;
             if (!_views.TryGetValue(page, out f) || f.IsDisposed) f = CreateView(page);
             _current = page;
@@ -583,13 +588,13 @@ namespace MonitorDimmer
         private void SaveAll()
         {
             var changed = ChangedPages();
-            if (changed.Count == 0) { ShowMessage(L.T("Es gibt keine Änderungen."), true); return; }
+            if (changed.Count == 0) { ShowMessage(L.T("Es gibt keine Änderungen."), StatusKind.Info, true); return; }
             foreach (var p in changed)
             {
                 string error = ((ISettingsPage)_views[p]).CheckInput();
                 if (error == null) continue;
                 ShowPage(p);
-                ShowMessage(changed.Count > 1 ? p.Text + ": " + error : error, false);
+                ShowMessage(changed.Count > 1 ? p.Text + ": " + error : error, StatusKind.Error);
                 return;
             }
             foreach (var p in changed)
@@ -597,11 +602,11 @@ namespace MonitorDimmer
                 string error = p.Save != null ? p.Save(_views[p]) : null;
                 if (error == null) continue;
                 ShowPage(p);
-                ShowMessage(error, false);
+                ShowMessage(error, StatusKind.Error);
                 return;
             }
             ResetViews(true); // Seiten frisch aus der gespeicherten Konfiguration
-            ShowMessage(changed.Count == 1 ? L.F("{0} gespeichert.", changed[0].Text) : L.F("Gespeichert: {0}.", string.Join(", ", changed.Select(x => x.Text))), true);
+            ShowMessage(changed.Count == 1 ? L.F("{0} gespeichert.", changed[0].Text) : L.F("Gespeichert: {0}.", string.Join(", ", changed.Select(x => x.Text))), StatusKind.Success);
         }
 
         /// <summary>„Abbrechen“: verwirft die Änderungen aller Seiten ohne Rückfrage.</summary>
@@ -609,8 +614,8 @@ namespace MonitorDimmer
         {
             bool changed = HasChanges;
             ResetViews(true);
-            if (changed) ShowMessage(L.T("Änderungen verworfen."), true);
-            else _message.Text = "";
+            if (changed) ShowMessage(L.T("Änderungen verworfen."), StatusKind.Success);
+            else ShowMessage("", StatusKind.Info);
         }
 
         /// <summary>
@@ -641,12 +646,21 @@ namespace MonitorDimmer
             Close();
         }
 
-        public void ShowMessage(string text, bool ok)
+        /// <summary>Statuszeile (Regel „Info- und Statuszeilen“): Erfolgsmeldungen verschwinden nach 5 s, danach steht wieder
+        /// die Meldung davor; kommt vorher eine neue Meldung, bleibt diese. Hinweise, Warnungen und Fehler bleiben stehen.
+        /// Leerer Text leert die Zeile. „fade“ blendet auch einen Hinweis nach 5 s aus (z. B. „Es gibt keine Änderungen.“).</summary>
+        public void ShowMessage(string text, StatusKind kind, bool fade = false)
         {
-            _message.Text = text;
-            _message.ForeColor = ok ? Ui.Green : Ui.Red;
+            text = text ?? "";
             _messageTimer.Stop();
-            if (ok) _messageTimer.Start(); // ein Fehler bleibt stehen
+            if ((kind == StatusKind.Success || fade) && text.Length > 0)
+            {
+                if (!_fading) { _prevText = _message.Text; _prevKind = _message.Kind; }
+                _fading = true;
+                _messageTimer.Start();
+            }
+            else { _prevText = ""; _fading = false; }
+            _message.SetMessage(text, kind);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

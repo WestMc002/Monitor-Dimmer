@@ -181,7 +181,7 @@ namespace MonitorDimmer
         /// <summary>Helligkeit beim Profilwechsel in mehreren Schritten überblenden statt springen.</summary>
         public bool SmoothTransition = true;
         /// <summary>Sprache der Oberfläche: "" = automatisch (Windows-Anzeigesprache), "DE" oder "EN".</summary>
-        public string Language = "";
+        public string Language = L.AutoSetting; // „Auto“ oder Code der Sprache
         public ScheduleDef Schedule = new ScheduleDef();
         public List<DimmingProfile> Profiles = new List<DimmingProfile>();
         public List<HotkeyDef> Hotkeys = new List<HotkeyDef>();

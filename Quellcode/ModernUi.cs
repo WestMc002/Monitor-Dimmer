@@ -61,6 +61,8 @@ namespace MonitorDimmer
         // Windows-11-Statusfarben (Erfolg, Fehler) für hell und dunkel
         public static Color Green { get { return Theme.Dark ? Color.FromArgb(108, 203, 95) : Color.FromArgb(15, 123, 15); } }
         public static Color Red { get { return Theme.Dark ? Color.FromArgb(255, 153, 164) : Color.FromArgb(196, 43, 28); } }
+        /// <summary>Warnfarbe (orange) wie in den anderen Programmen (WindowGrid 1.105).</summary>
+        public static Color Orange { get { return Theme.Dark ? Color.FromArgb(252, 140, 50) : Color.FromArgb(202, 80, 16); } }
 
         public static float Scale(Control c)
         {
@@ -259,6 +261,180 @@ namespace MonitorDimmer
             using (var f = new Font("Segoe UI Semibold", 8f))
                 TextRenderer.DrawText(g, "i", f, new Rectangle((int)(cx - d / 2), (int)(cy - d / 2), (int)d, (int)d), blue,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+    }
+
+    /// <summary>Art einer Meldung in der Statuszeile („Design › Info- und Statuszeilen“).</summary>
+    internal enum StatusKind { Info, Success, Warning, Error }
+
+    /// <summary>
+    /// Info- und Statuszeile (ab 2.103, Regel „Info- und Statuszeilen“ vom 21.12.2026, Referenz RDP Pilot 1.79, InfoBar):
+    /// runde Ecken 4 × Skalierung, Fläche 8 % und Rand 28 % der Statusfarbe auf der Fensterfarbe, links das Symbol aus
+    /// Segoe Fluent Icons (Erfolg Haken grün, Hinweis Info in Akzentfarbe, Warnung orange, Fehler rot), Text in der
+    /// Oberflächenschrift (Segoe UI Variable Text 10,5 pt), senkrecht mittig. Die Zeile bleibt einzeilig, langer Text wird
+    /// mit „…“ gekürzt und steht dann ganz im Tooltip. Nur Eingabehinweise in kleinen Dialogen (TwoLines) dürfen
+    /// zweizeilig sein (Ausnahme „Eingabehinweise“, 21.12.2026). Ohne Text bleibt die Fläche leer. Das Ausblenden von
+    /// Erfolgsmeldungen nach 5 s regelt das Fenster.
+    /// </summary>
+    internal sealed class StatusLine : Control
+    {
+        private readonly float k;
+        private StatusKind _kind = StatusKind.Info;
+        private readonly ModernToolTip _tip = new ModernToolTip();
+        private string _tipText;
+        private static Font s_font;
+
+        public StatusLine(float scale)
+        {
+            k = scale;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            TabStop = false;
+            Text = "";
+        }
+
+        public StatusKind Kind { get { return _kind; } }
+
+        /// <summary>Darf zweizeilig umbrechen (nur Eingabehinweise in kleinen Dialogen, Höhe dafür vorsehen).</summary>
+        public bool TwoLines { get; set; }
+
+        /// <summary>Oberflächenschrift: Segoe UI Variable Text 10,5 pt (Windows 11), sonst Segoe UI.</summary>
+        internal static Font UiFont
+        {
+            get
+            {
+                if (s_font != null) return s_font;
+                var f = new Font("Segoe UI Variable Text", 10.5f);
+                if (f.Name != "Segoe UI Variable Text") { f.Dispose(); f = new Font("Segoe UI", 10.5f); }
+                return s_font = f;
+            }
+        }
+
+        public void SetMessage(string text, StatusKind kind)
+        {
+            _kind = kind;
+            Text = text ?? "";
+            UpdateTip();
+            Invalidate();
+        }
+
+        internal static Color KindColor(StatusKind kind)
+        {
+            switch (kind)
+            {
+                case StatusKind.Success: return Ui.Green;
+                case StatusKind.Warning: return Ui.Orange;
+                case StatusKind.Error: return Ui.Red;
+                default: return Ui.AccentText;
+            }
+        }
+
+        private static char Glyph(StatusKind kind)
+        {
+            switch (kind)
+            {
+                case StatusKind.Success: return MenuHelper.Completed; // Haken im Kreis
+                case StatusKind.Warning: return MenuHelper.Warning;   // Warndreieck
+                case StatusKind.Error: return '\uEA39';               // Kreuz im Kreis
+                default: return MenuHelper.Info;
+            }
+        }
+
+        private int Pad { get { return (int)Math.Round(10 * k); } }
+        private int IconSize { get { return (int)Math.Round(11f * 96f / 72f * k); } } // 11 pt wie die übrigen Statussymbole
+
+        private Rectangle TextArea
+        {
+            get
+            {
+                int x = Pad + IconSize + (int)Math.Round(8 * k);
+                return new Rectangle(x, 0, Math.Max(0, Width - x - Pad), Height);
+            }
+        }
+
+        private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Left;
+
+        /// <summary>Passt der Text ganz hinein? Einzeilig bzw. (TwoLines) umbrochen in höchstens zwei Zeilen und in die
+        /// Fläche abzüglich Rand; sonst wird einzeilig mit „…“ gekürzt.</summary>
+        private bool Fits(Graphics g, out int height)
+        {
+            var area = TextArea;
+            height = 0;
+            if (area.Width <= 0) return false;
+            if (!TwoLines)
+            {
+                var one = TextRenderer.MeasureText(g, Text, UiFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                height = one.Height;
+                return one.Width <= area.Width;
+            }
+            int line = TextRenderer.MeasureText(g, "Ag", UiFont, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Height;
+            height = TextRenderer.MeasureText(g, Text, UiFont, new Size(area.Width, int.MaxValue), Wrap).Height;
+            return height <= 2 * line && height <= Height - (int)Math.Round(4 * k);
+        }
+
+        private void UpdateTip()
+        {
+            string tip = null;
+            if (Text.Length > 0 && IsHandleCreated)
+            {
+                int h;
+                using (var g = CreateGraphics())
+                    if (!Fits(g, out h)) tip = Text;
+            }
+            if (tip == _tipText) return;
+            _tipText = tip;
+            _tip.SetToolTip(this, tip);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            UpdateTip();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UpdateTip();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            Color back = Parent != null ? Parent.BackColor : Ui.Back;
+            g.Clear(back);
+            if (string.IsNullOrEmpty(Text)) return;
+            Color c = KindColor(_kind);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var path = MonitorForm.Rounded(r, 4 * k))
+            using (var fill = new SolidBrush(MonitorForm.Lerp(back, c, 0.08f)))
+            using (var pen = new Pen(MonitorForm.Lerp(back, c, 0.28f)))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(pen, path);
+            }
+            int gs = IconSize;
+            using (var img = MenuHelper.Glyph(Glyph(_kind), c, gs))
+                if (img != null) g.DrawImage(img, Pad, (Height - gs) / 2, gs, gs);
+            var area = TextArea;
+            int h;
+            if (Fits(g, out h))
+            {
+                area.Y = (Height - h) / 2;
+                area.Height = h + 1;
+                TextRenderer.DrawText(g, Text, UiFont, area, Ui.Text, Wrap);
+            }
+            else
+            {
+                TextRenderer.DrawText(g, Text, UiFont, area, Ui.Text, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Left);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _tip.Dispose();
+            base.Dispose(disposing);
         }
     }
 

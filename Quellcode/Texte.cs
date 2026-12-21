@@ -1,4 +1,4 @@
-// Monitor Dimmer – Texte der Oberfläche (Technik)
+// Monitor Dimmer – Texte der Oberfläche: deutsch erzeugte Meldungen anzeigen (L.Shown)
 // Copyright (C) 2026 Günther Schoder · https://www.westmc002.de
 // Lizenz: GNU General Public License v3.0 oder später (siehe LICENSE)
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -15,7 +15,7 @@ using System.Text.RegularExpressions;
 
 namespace MonitorDimmer
 {
-    internal static class Texte
+    internal static partial class L
     {
         /// <summary>Deutsche Texte, die Monitor Dimmer als Ergebnis bzw. Grund erzeugt (früher die Texte „Res…“).</summary>
         private static readonly string[] ResultTexts =
@@ -120,14 +120,14 @@ namespace MonitorDimmer
         /// Sprache; eingesetzte Werte werden ebenso übersetzt. Protokoll und gespeicherte Daten bleiben deutsch.
         /// Unbekannter Text (z. B. Windows-Fehlermeldungen) bleibt, wie er ist.
         /// </summary>
-        internal static string FromGerman(string text)
+        internal static string Shown(string text)
         {
-            if (string.IsNullOrEmpty(text) || L.German) return text;
-            try { return FromGerman(text, 0); }
+            if (string.IsNullOrEmpty(text) || German) return text;
+            try { return Shown(text, 0); }
             catch (RegexMatchTimeoutException) { return text; }
         }
 
-        private static string FromGerman(string text, int depth)
+        private static string Shown(string text, int depth)
         {
             foreach (var r in Results())
             {
@@ -139,9 +139,9 @@ namespace MonitorDimmer
                 for (int i = 0; m.Groups["a" + i].Success; i++)
                 {
                     string v = m.Groups["a" + i].Value;
-                    args.Add(depth < 3 ? FromGerman(v, depth + 1) : v);
+                    args.Add(depth < 3 ? Shown(v, depth + 1) : v);
                 }
-                return args.Count == 0 ? L.T(r.De) : L.F(r.De, args.ToArray());
+                return args.Count == 0 ? T(r.De) : F(r.De, args.ToArray());
             }
             return text;
         }

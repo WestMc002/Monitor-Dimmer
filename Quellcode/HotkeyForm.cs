@@ -404,7 +404,10 @@ namespace MonitorDimmer
         private readonly HotkeyDef _def;
         private readonly HotkeyBox _box;
         private readonly ComboBox _action, _profile;
-        private readonly Label _hint, _help, _desc;
+        private readonly Label _help, _desc;
+        // Eingabehinweis („Design › Info- und Statuszeilen“, Ausnahme Eingabehinweise): über die Inhaltsbreite direkt über
+        // den Knöpfen, bis zwei Zeilen, gleiches Aussehen wie die Statuszeile; das Fenster wird dadurch nicht höher
+        private readonly StatusLine _hint;
         private readonly ToolTip _tip;
         private float k = 1f;
 
@@ -468,6 +471,9 @@ namespace MonitorDimmer
             };
             _tip = new ModernToolTip { AutoPopDelay = 30000, InitialDelay = 150, ReshowDelay = 100, ToolTipTitle = L.T("Was passiert?") };
             Controls.Add(_help);
+            // mittig zur Auswahlliste: ComboStyle macht sie erst später höher (Windows-11-Höhe), daher bei jeder
+            // Größenänderung neu ausrichten (vorher saß das „?“ zu weit oben)
+            _action.SizeChanged += (s, e) => PlaceHelp();
             y += S(32);
 
             _desc = new Label { AutoSize = false, Location = new Point(x + S(70), y), Size = new Size(w - S(70), S(40)), ForeColor = Color.FromArgb(97, 97, 97), Font = new Font("Segoe UI", 8.5f) };
@@ -484,7 +490,7 @@ namespace MonitorDimmer
             Controls.Add(_profile);
             y += S(40);
 
-            _hint = new Label { AutoSize = false, Location = new Point(x, y), Size = new Size(w, S(36)), ForeColor = Color.FromArgb(196, 43, 28) };
+            _hint = new StatusLine(k) { TwoLines = true, Size = new Size(w, S(44)) };
             Controls.Add(_hint);
 
             var cancel = new ModernButton(L.T("Abbrechen"), '\0', false, k) { DialogResult = DialogResult.Cancel };
@@ -492,6 +498,7 @@ namespace MonitorDimmer
             int by = ClientSize.Height - S(16) - cancel.Height;
             ok.Location = new Point(x + w - ok.Width, by);
             cancel.Location = new Point(ok.Left - S(10) - cancel.Width, by);
+            _hint.Location = new Point(x, by - S(10) - _hint.Height); // direkt über den Knöpfen (Ausnahme „Eingabehinweise“)
             ok.Click += (s, e) => Accept();
             Controls.Add(ok);
             Controls.Add(cancel);
@@ -502,6 +509,15 @@ namespace MonitorDimmer
             UpdateState();
             Shown += (s, e) => _box.Focus();
             Theme.Apply(this);
+            PlaceHelp();
+        }
+
+        /// <summary>„?“ senkrecht mittig neben die Auswahlliste „Aktion“, mit gleichem Abstand wie zur rechten Kante.</summary>
+        private void PlaceHelp()
+        {
+            if (_help == null || _profile == null) return; // noch im Aufbau
+            int hs = _help.Width;
+            _help.Location = new Point(_action.Right + (_profile.Right - _action.Right - hs) / 2, _action.Top + (_action.Height - hs) / 2);
         }
 
         private int S(float v) { return (int)Math.Round(v * k); }
@@ -540,10 +556,10 @@ namespace MonitorDimmer
             _tip.SetToolTip(_help, help);
             _tip.SetToolTip(_action, help);
             string keys = _box.Keys;
-            if (string.IsNullOrEmpty(keys)) _hint.Text = "";
+            if (string.IsNullOrEmpty(keys)) _hint.SetMessage("", StatusKind.Info);
             else if (!HotkeyActions.HasModifier(keys) && !IsSafeAlone(keys))
-                _hint.Text = L.T("Ohne Strg, Alt oder Win würde die Taste in Spielen abgefangen. Bitte eine Kombination wählen.");
-            else _hint.Text = "";
+                _hint.SetMessage(L.T("Ohne Strg, Alt oder Win würde die Taste in Spielen abgefangen. Bitte eine Kombination wählen."), StatusKind.Error);
+            else _hint.SetMessage("", StatusKind.Info);
         }
 
         private static bool IsSafeAlone(string keys)
@@ -560,7 +576,7 @@ namespace MonitorDimmer
             string keys = _box.Keys;
             if (string.IsNullOrEmpty(keys))
             {
-                _hint.Text = L.T("Bitte eine Tastenkombination drücken.");
+                _hint.SetMessage(L.T("Bitte eine Tastenkombination drücken."), StatusKind.Error);
                 _box.Focus();
                 return;
             }

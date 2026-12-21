@@ -41,7 +41,7 @@ namespace MonitorDimmer
         public static string ExeBlocker(string exePath)
         {
             if (InProjectFolder(exePath) || ActionSeal.Protected(exePath)) return null;
-            return L.De("Monitor Dimmer liegt in einem Ordner, in den auch Programme ohne Administratorrechte schreiben dürfen ({0}). Mit Adminrechten startet Windows nur eine EXE aus einem geschützten Ordner, z. B. unter „Programme“. Bitte Monitor Dimmer dorthin verschieben und den Autostart dann einrichten.", Path.GetDirectoryName(exePath)); // deutsch (Protokoll), Anzeige über Texte.FromGerman
+            return L.De("Monitor Dimmer liegt in einem Ordner, in den auch Programme ohne Administratorrechte schreiben dürfen ({0}). Mit Adminrechten startet Windows nur eine EXE aus einem geschützten Ordner, z. B. unter „Programme“. Bitte Monitor Dimmer dorthin verschieben und den Autostart dann einrichten.", Path.GetDirectoryName(exePath)); // deutsch (Protokoll), Anzeige über L.Shown
         }
 
         public static bool IsElevated
