@@ -103,6 +103,11 @@ namespace MonitorDimmer
                 {
                     _app = new TrayApp(_baseDir, AppData.Dir, configName);
                 }
+                catch (TrayApp.StartCancelledException)
+                {
+                    Log.Info("Start abgebrochen: Konfiguration nicht lesbar, „Beenden“ gewählt");
+                    return;
+                }
                 catch (Exception ex)
                 {
                     Log.Error("Start fehlgeschlagen: {0}", ex);
@@ -168,7 +173,7 @@ namespace MonitorDimmer
                     try
                     {
                         if (File.Exists(target)) { skipped++; continue; }
-                        File.Move(file, target);
+                        DataFile.MoveOld(file, target);
                         moved++;
                     }
                     catch (Exception ex)
@@ -200,9 +205,8 @@ namespace MonitorDimmer
             try
             {
                 string dir = AppData.UnhandledExceptions;
-                Directory.CreateDirectory(dir);
-                File.WriteAllText(Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".txt"),
-                    ex == null ? "Unbekannter Fehler" : ex.ToString());
+                SafeFile.WriteText(Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss") + ".txt"),
+                    ex == null ? "Unbekannter Fehler" : ex.ToString(), new System.Text.UTF8Encoding(false), check: true);
             }
             catch { }
         }
@@ -264,7 +268,7 @@ namespace MonitorDimmer
 
         private static void MoveTree(string from, string to, ref int moved, ref int skipped, List<string> messages)
         {
-            try { Directory.CreateDirectory(to); }
+            try { SafeFile.CreateFolder(to); }
             catch (Exception ex) { messages.Add("Datenordner nicht anlegbar: " + to + " (" + ex.Message + ")"); return; }
             foreach (var file in Directory.GetFiles(from))
             {
@@ -272,7 +276,7 @@ namespace MonitorDimmer
                 try
                 {
                     if (File.Exists(target)) { skipped++; continue; }
-                    File.Move(file, target);
+                    DataFile.MoveOld(file, target);
                     moved++;
                 }
                 catch (Exception ex)

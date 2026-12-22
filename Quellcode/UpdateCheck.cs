@@ -433,7 +433,7 @@ namespace MonitorDimmer
         // Wiederherstellung eine ältere EXE zurückbringt). Ab 2.81 je Installationsziel und Versuch eine eigene Datei;
         // die Versuchskennung (32 Hex-Zeichen) gibt der Neustart mit --nach-update weiter. Mit Administratorrechten steht
         // das Ergebnis im geschützten Arbeitsordner, der die Versuchskennung im Namen trägt.
-        static string LogFor(string attemptId) { return Path.Combine(Folder, "Update-" + TargetId + "-" + attemptId + ".log"); }
+        static string LogFor(string attemptId) { return Path.Combine(Autostart.IsElevated ? PrepFolder(attemptId) : Folder, "Update-" + TargetId + "-" + attemptId + ".log"); }
         // Startbestätigung für den Neustarthelfer (Prozess-ID des erhöhten Skripts oder „ABBRUCH“), Bereitschaft des
         // Helfers, Empfangsbestätigung und Freigabe für das erhöhte Skript – je Versuch (nur ohne eigene Adminrechte)
         static string StartFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".start"); }
@@ -444,6 +444,54 @@ namespace MonitorDimmer
         static string WorkFor(string attemptId)
         {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MonitorDimmer-Update-" + TargetId + "-" + attemptId);
+        }
+
+        // --- Vorbereitung mit Administratorrechten (Regel vom 22.12.2026, ab 2.111; Vorbild WindowGrid 1.112) ---
+        // Läuft Monitor Dimmer selbst mit Administratorrechten (z. B. Autostart-Aufgabe), schreibt es fürs Update nichts in den
+        // Temp-Ordner: Er gehört dem Benutzer und kann umgeleitet sein. Paket, Manifest und Skript liegen dann in einem eigenen
+        // Ordner je Versuch direkt unter ProgramData, den nur Administratoren und SYSTEM öffnen können. Der Name darf nicht mit
+        // „MonitorDimmer-Update-“ beginnen: Solche Ordner räumt das Update-Skript auf.
+        static string PrepPrefix { get { return "MonitorDimmer-Vorbereitung-" + TargetId + "-"; } }
+
+        static string PrepFolder(string attemptId)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), PrepPrefix + attemptId);
+        }
+
+        /// <summary>Geschützten Ordner dieses Versuchs anlegen, gleich mit den Rechten.</summary>
+        static string CreatePrepFolder(string attemptId)
+        {
+            var admins = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null);
+            var system = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.LocalSystemSid, null);
+            var security = new System.Security.AccessControl.DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            security.SetOwner(admins);
+            foreach (var sid in new[] { admins, system })
+                security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(sid, System.Security.AccessControl.FileSystemRights.FullControl,
+                    System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                    System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+            string dir = PrepFolder(attemptId);
+            if (Directory.Exists(dir) || File.Exists(dir)) throw new IOException(dir);
+            Directory.CreateDirectory(dir, security);
+            if (!IsProtectedFolder(dir)) throw new IOException(dir);
+            return dir;
+        }
+
+        static void DeletePrepFolder(string dir)
+        {
+            try { if (Directory.Exists(dir) && IsProtectedFolder(dir)) Directory.Delete(dir, true); } catch { }
+        }
+
+        /// <summary>Mit Administratorrechten: Vorbereitungsordner abgebrochener Versuche nach einem Tag entfernen.</summary>
+        static void CleanPrepFolders()
+        {
+            try
+            {
+                string root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                foreach (string old in Directory.GetDirectories(root, PrepPrefix + "*"))
+                    if (Directory.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1)) DeletePrepFolder(old);
+            }
+            catch { }
         }
 
         /// <summary>Startzeit dieser Instanz (UTC-Ticks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.</summary>
@@ -547,15 +595,16 @@ namespace MonitorDimmer
             if (blocker != null) throw new Exception(blocker);
             if (ScriptRunning()) throw new Exception(Running);
             PrepareTls();
-            Directory.CreateDirectory(Folder);
+            bool admin = Autostart.IsElevated;
+            if (!admin) Directory.CreateDirectory(Folder);
             // Aufräumen nur unter der Sperre des Installationsziels; ist sie belegt, läuft gerade ein Update
             if (!WithTargetLock(CleanupLocked)) throw new Exception(Running);
             if (PendingRestore() != null) throw new Exception(PendingText);
             // eigener Arbeitsordner je Versuch; der Name beginnt mit der Zielkennung, damit die Sperrprüfung nur Ordner
             // dieses Installationsziels betrachtet
             string attemptId = Guid.NewGuid().ToString("N");
-            string attempt = Path.Combine(Folder, TargetId + "-" + attemptId);
-            Directory.CreateDirectory(attempt);
+            string attempt = admin ? CreatePrepFolder(attemptId) : Path.Combine(Folder, TargetId + "-" + attemptId);
+            if (!admin) Directory.CreateDirectory(attempt);
             string zip = Path.Combine(attempt, AssetName(release.Version));
             // Download begrenzen: höchstens die von GitHub genannte Größe, in jedem Fall höchstens 64 MB
             long limit = MaxZip;
@@ -582,13 +631,12 @@ namespace MonitorDimmer
             string exe = Application.ExecutablePath;
             // Mit Administratorrechten (Programmordner ohne Schreibrechte oder Monitor Dimmer läuft selbst als Administrator):
             // eigener Arbeitsordner unter ProgramData, den das Skript nur für Administratoren beschreibbar anlegt.
-            bool admin = Autostart.IsElevated;
             bool elevated = admin || !CanWrite(Path.GetDirectoryName(exe));
             string work = elevated ? WorkFor(attemptId) : attempt;
             int pid = Process.GetCurrentProcess().Id;
             // Manifest neben das ZIP legen: Das Skript prüft die Signatur selbst und nimmt die Prüfsumme nur daraus
             string manifestFile = Path.Combine(attempt, ManifestName(release.Version));
-            File.WriteAllBytes(manifestFile, release.Manifest);
+            SafeFile.WriteBytes(manifestFile, release.Manifest);
             StringBuilder vars = new StringBuilder();
             vars.Append("$ProcessId = ").Append(pid).Append("\n");
             Var(vars, "Zip", zip);
@@ -620,7 +668,7 @@ namespace MonitorDimmer
             // liest die Datei einmal in den Speicher, prüft die Prüfsumme und führt genau diese Bytes aus.
             byte[] body = new UTF8Encoding(false).GetBytes(Compact(InstallScript));
             string scriptFile = Path.Combine(attempt, "Update-Skript.txt");
-            File.WriteAllBytes(scriptFile, body);
+            SafeFile.WriteBytes(scriptFile, body);
             string scriptHash;
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
@@ -628,7 +676,8 @@ namespace MonitorDimmer
             // laufende Hintergrundarbeit unmittelbar vor dem Start noch einmal prüfen (danach beendet sich Monitor Dimmer)
             if (BeforeStart != null && !BeforeStart())
             {
-                try { Directory.Delete(attempt, true); } catch { }
+                if (admin) DeletePrepFolder(attempt);
+                else try { Directory.Delete(attempt, true); } catch { }
                 throw new UpdatePostponedException(PostponedText);
             }
             ProcessStartInfo start = PowerShell(vars + InstallLoader);
@@ -786,21 +835,33 @@ namespace MonitorDimmer
 
         static bool WriteStartFile(string file, string text)
         {
+            // Nicht über SafeFile: Dort ist die Datei unter ihrem endgültigen Namen noch einen Moment gesperrt, der Neustarthelfer
+            // liest sie aber nur einmal, sobald sie erscheint. Deshalb erst schließen, dann umbenennen (nur ohne Adminrechte
+            // genutzt); zufälliger Name, nur neu angelegt (Ausnahme „Startdatei“ der Regel „Eigene Dateien speichern“).
+            string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                string tmp = file + ".tmp";
-                File.WriteAllText(tmp, text, new UTF8Encoding(false));
-                if (File.Exists(file)) File.Delete(file);
-                File.Move(tmp, file);
+                using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    byte[] b = new UTF8Encoding(false).GetBytes(text);
+                    fs.Write(b, 0, b.Length);
+                }
+                if (File.Exists(file)) File.Replace(tmp, file, null);
+                else File.Move(tmp, file);
                 return true;
             }
-            catch { return false; }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                return false;
+            }
         }
 
         /// <summary>
         /// Neustarthelfer. Ohne eigene Adminrechte läuft er mit normalen Rechten – Monitor Dimmer läuft danach also nicht als
         /// Administrator. Läuft Monitor Dimmer selbst als Administrator (pipe = true), erbt er die Rechte (gewollt): Dann
-        /// schreibt und löscht er nichts im Temp-Ordner des Benutzers, das Ergebnis bleibt im geschützten Arbeitsordner.
+        /// schreibt und löscht er nichts im Temp-Ordner des Benutzers, das Ergebnis bleibt im geschützten Arbeitsordner; er
+        /// übersetzt auch keinen Quelltext (Add-Type), weil das über den Temp-Ordner liefe.
         /// </summary>
         static Process StartRestartHelper(int pid, string attempt, string exe, string work, string attemptId,
                                           string startFile, string readyFile, string ackFile, string log, bool tray, bool pipe)
@@ -808,7 +869,7 @@ namespace MonitorDimmer
             StringBuilder r = new StringBuilder();
             r.Append("$ProcessId = ").Append(pid).Append("\n");
             r.Append("$ProcessStart = ").Append(ProcessStartTicks).Append("\n");
-            Var(r, "Attempt", pipe ? "" : attempt);
+            Var(r, "Attempt", attempt); // mit Adminrechten der geschützte Vorbereitungsordner
             Var(r, "Exe", exe);
             Var(r, "Log", log);
             Var(r, "Work", work);
@@ -909,6 +970,7 @@ namespace MonitorDimmer
                 }
                 catch { }
             }
+            if (Autostart.IsElevated) CleanPrepFolders();
             if (Directory.Exists(Folder) && TempCleanupAllowed(Folder)) CleanOldAttempts();
         }
 
@@ -935,14 +997,20 @@ namespace MonitorDimmer
                 string data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
                 if (!string.Equals(Path.GetDirectoryName(dir), data, StringComparison.OrdinalIgnoreCase)) return false;
                 if (!Rx(Path.GetFileName(dir), "^MonitorDimmer-Update-" + TargetId + "-[0-9a-f]{32}$")) return false;
-                DirectoryInfo di = new DirectoryInfo(dir);
-                if ((di.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-                System.Security.Principal.SecurityIdentifier owner = (System.Security.Principal.SecurityIdentifier)
-                    di.GetAccessControl(System.Security.AccessControl.AccessControlSections.Owner).GetOwner(typeof(System.Security.Principal.SecurityIdentifier));
-                return owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid) ||
-                       owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid);
+                return IsProtectedFolder(dir);
             }
             catch { return false; }
+        }
+
+        /// <summary>Keine Verknüpfung und Besitzer Administratoren oder SYSTEM? (Unter ProgramData darf jeder Ordner anlegen.)</summary>
+        static bool IsProtectedFolder(string dir)
+        {
+            DirectoryInfo di = new DirectoryInfo(dir);
+            if ((di.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            System.Security.Principal.SecurityIdentifier owner = (System.Security.Principal.SecurityIdentifier)
+                di.GetAccessControl(System.Security.AccessControl.AccessControlSections.Owner).GetOwner(typeof(System.Security.Principal.SecurityIdentifier));
+            return owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid) ||
+                   owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid);
         }
 
         /// <summary>„Vorher“-Eintrag im Wiederherstellungsjournal.</summary>
@@ -1218,12 +1286,13 @@ namespace MonitorDimmer
             Var(vars, "Log", LogFor(attemptId));
             vars.Append("$Elevated = $").Append(elevated ? "true" : "false").Append("\n");
             vars.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
-            // Reparatur-Skript als Datei im Temp-Ordner, auf der Befehlszeile nur Lader, Werte und SHA-256 (wie beim
+            // Reparatur-Skript als Datei im Temp-Ordner (mit Adminrechten im geschützten Vorbereitungsordner), auf der Befehlszeile nur Lader, Werte und SHA-256 (wie beim
             // Update): Ein Austausch der Datei bleibt wirkungslos, und die Befehlszeile bleibt auch bei langen Pfaden kurz.
-            Directory.CreateDirectory(Folder);
+            string prep = admin ? CreatePrepFolder(attemptId) : Folder;
+            if (!admin) Directory.CreateDirectory(Folder);
             byte[] body = new UTF8Encoding(false).GetBytes(Compact(RepairScript));
-            string scriptFile = Path.Combine(Folder, "Reparatur-Skript-" + Guid.NewGuid().ToString("N") + ".txt");
-            File.WriteAllBytes(scriptFile, body);
+            string scriptFile = Path.Combine(prep, "Reparatur-Skript-" + Guid.NewGuid().ToString("N") + ".txt");
+            SafeFile.WriteBytes(scriptFile, body);
             string scriptHash;
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
@@ -1331,27 +1400,26 @@ namespace MonitorDimmer
 
         private static string Read(string key)
         {
-            try
+            string[] lines = DataFile.ReadLines(SettingsFile, SafeIo.SmallFile); // nicht lesbar: gesperrt und gemeldet
+            if (lines == null) return null;
+            foreach (var line in lines)
             {
-                if (!File.Exists(SettingsFile)) return null;
-                string[] lines = SafeIo.ReadLines(SettingsFile, SafeIo.SmallFile, Encoding.UTF8);
-                if (lines == null) return null;
-                foreach (var line in lines)
-                {
-                    int i = line.IndexOf('=');
-                    if (i > 0 && string.Equals(line.Substring(0, i).Trim(), key, StringComparison.OrdinalIgnoreCase)) return line.Substring(i + 1).Trim();
-                }
+                int i = line.IndexOf('=');
+                if (i > 0 && string.Equals(line.Substring(0, i).Trim(), key, StringComparison.OrdinalIgnoreCase)) return line.Substring(i + 1).Trim();
             }
-            catch { }
             return null;
         }
 
+        /// <summary>Fehler des letzten Schreibens der Update-Einstellungen (Text für die Anzeige), sonst null.</summary>
+        public static string SettingsError { get; private set; }
+
         private static void Write(bool auto, bool autoInstall, DateTime last)
         {
+            SettingsError = null;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
-                File.WriteAllLines(SettingsFile, new[]
+                DataFile.ThrowIfBlocked(SettingsFile);
+                DataFile.WriteLines(SettingsFile, new[]
                 {
                     "; Monitor Dimmer - Update-Prüfung über GitHub",
                     "auto=" + (auto ? "true" : "false"),
@@ -1359,7 +1427,11 @@ namespace MonitorDimmer
                     "last=" + (last == DateTime.MinValue ? "" : last.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture))
                 }, Encoding.UTF8);
             }
-            catch (Exception ex) { Log.Error("Update-Einstellung konnte nicht gespeichert werden: {0}", ex.Message); }
+            catch (Exception ex)
+            {
+                SettingsError = ex.Message;
+                Log.Error("Update-Einstellung konnte nicht gespeichert werden: {0}", ex.Message);
+            }
         }
 
         /// <summary>Automatisch prüfen (kurz nach jedem Start, im Betrieb alle 6 Stunden). Standard: an.</summary>
@@ -1401,6 +1473,7 @@ namespace MonitorDimmer
             if (IsAttemptId(attemptId))
             {
                 string text = ReadResult(LogFor(attemptId), true);
+                if (Autostart.IsElevated) DeletePrepFolder(PrepFolder(attemptId)); // Paket und Skript dieses Versuchs
                 if (text != null) return text;
                 // erhöht: Ergebnisdatei je Versuch im geschützten Arbeitsordner – beim Update im eigenen Ordner, bei einer
                 // Wiederherstellung im Ordner des früheren Versuchs
@@ -1416,7 +1489,7 @@ namespace MonitorDimmer
                 catch { }
                 return null;
             }
-            string shared = ReadResult(LogFile, true);
+            string shared = Autostart.IsElevated ? null : ReadResult(LogFile, true); // Temp-Ordner nie mit Adminrechten
             if (shared != null) return shared;
             try
             {
@@ -1456,7 +1529,10 @@ namespace MonitorDimmer
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
 # Startzeit ueber OpenProcess 0x1000 (QUERY_LIMITED_INFORMATION) und GetProcessTimes statt $p.StartTime: StartTime braucht
 # vollen Zugriff und scheitert ohne Adminrechte an der erhoehten Instanz (Regel vom 08.12.2026, Vorbild Sync Pilot 1.132)
+# Mit Administratorrechten: Startzeit direkt lesen (dort lesbar). Add-Type mit Quelltext uebersetzt ueber Dateien im
+# Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (Regel vom 22.12.2026, ab 2.111)
 function Get-PidStartTicks([int]$id) {
+  if ($Elevated) { try { return (Get-Process -Id $id -ErrorAction Stop).StartTime.ToUniversalTime().Ticks } catch { return $null } }
   try {
     if (-not $script:pidTimes) {
       $s = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int a, bool i, int p); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr h); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);'
@@ -1949,7 +2025,10 @@ if (-not $Elevated -and -not $noRestart) {
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
 # Startzeit ueber OpenProcess 0x1000 (QUERY_LIMITED_INFORMATION) und GetProcessTimes statt $p.StartTime: StartTime braucht
 # vollen Zugriff und scheitert ohne Adminrechte an der erhoehten Instanz (Regel vom 08.12.2026, Vorbild Sync Pilot 1.132)
+# Mit Administratorrechten: Startzeit direkt lesen (dort lesbar). Add-Type mit Quelltext uebersetzt ueber Dateien im
+# Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (Regel vom 22.12.2026, ab 2.111)
 function Get-PidStartTicks([int]$id) {
+  if ($Elevated) { try { return (Get-Process -Id $id -ErrorAction Stop).StartTime.ToUniversalTime().Ticks } catch { return $null } }
   try {
     if (-not $script:pidTimes) {
       $s = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int a, bool i, int p); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr h); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);'
@@ -2298,7 +2377,10 @@ if ($Elevated) {
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz)
 # Startzeit ueber OpenProcess 0x1000 (QUERY_LIMITED_INFORMATION) und GetProcessTimes statt $p.StartTime: StartTime braucht
 # vollen Zugriff und scheitert ohne Adminrechte an der erhoehten Instanz (Regel vom 08.12.2026, Vorbild Sync Pilot 1.132)
+# Mit Administratorrechten: Startzeit direkt lesen (dort lesbar). Add-Type mit Quelltext uebersetzt ueber Dateien im
+# Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (Regel vom 22.12.2026, ab 2.111)
 function Get-PidStartTicks([int]$id) {
+  if ($Pipe) { try { return (Get-Process -Id $id -ErrorAction Stop).StartTime.ToUniversalTime().Ticks } catch { return $null } }
   try {
     if (-not $script:pidTimes) {
       $s = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int a, bool i, int p); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr h); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr h, out long c, out long e, out long k, out long u);'
@@ -2415,16 +2497,22 @@ if ($Installer -le 0) { exit }
 # Handle offen, bis diese Bestaetigung da ist: Die Prozess-ID kann bis dahin nicht neu vergeben werden.
 $hInst = [IntPtr]::Zero
 $waitNote = $null
-try {
+# Mit Administratorrechten ($Pipe) ohne Add-Type: Das Prozessobjekt haelt den Handle, solange es lebt
+$pInst = $null
+if ($Pipe) {
+  try { $pInst = [System.Diagnostics.Process]::GetProcessById($Installer); [void]$pInst.Handle }
+  catch { $pInst = $null; $waitNote = 'Warten ueber Handle nicht moeglich, Rueckfall auf die Prozess-ID: ' + $_.Exception.Message }
+} else { try {
   $sig = '[DllImport(""kernel32.dll"", SetLastError = true)] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"", SetLastError = true)] public static extern uint WaitForSingleObject(IntPtr handle, int ms); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle); [DllImport(""kernel32.dll"", SetLastError = true)] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);'
   $k32 = Add-Type -MemberDefinition $sig -Name 'Warten' -Namespace 'MonitorDimmerNeustart' -PassThru
   $hInst = $k32::OpenProcess(0x00101000, $false, $Installer)
   if ($hInst -eq [IntPtr]::Zero) { $waitNote = 'Kein Zugriff auf das Update (Windows-Fehler ' + [System.Runtime.InteropServices.Marshal]::GetLastWin32Error() + '), Rueckfall auf die Prozess-ID.' }
-} catch { $waitNote = 'Warten ueber Handle nicht moeglich, Rueckfall auf die Prozess-ID: ' + $_.Exception.Message }
+} catch { $waitNote = 'Warten ueber Handle nicht moeglich, Rueckfall auf die Prozess-ID: ' + $_.Exception.Message } }
 # Startzeit des Installers merken, wenn Windows sie liefert (ueber den Handle oder mit eingeschraenktem Abfragerecht):
 # Beim Rueckfall auf die Prozess-ID gilt ein Prozess mit anderer Startzeit nicht als der Installer (wiederverwendete ID).
 # Wie Fensterpositionen wiederherstellen 2.70 (Get-StartTicks).
 function Get-StartTicks([IntPtr]$h, [int]$id) {
+  if ($Pipe) { return (Get-PidStartTicks $id) }
   try {
     $own = $false
     if ($h -eq [IntPtr]::Zero) { $h = $k32::OpenProcess(0x1000, $false, $id); $own = $true }
@@ -2452,6 +2540,16 @@ $unclearEnd = $null
 $endConfirmed = $false
 function Test-Installer {
   if (Test-Path -LiteralPath $workLog) { $script:endConfirmed = $true; return $false }
+  if ($pInst) {
+    try {
+      if (-not $pInst.HasExited) { return $true }
+      $script:endConfirmed = $true
+      return $false
+    } catch {
+      $script:waitNote = 'Warten auf das Update fehlgeschlagen, Rueckfall auf die Prozess-ID: ' + $_.Exception.Message
+      $script:pInst = $null
+    }
+  }
   if ($hInst -ne [IntPtr]::Zero) {
     $r = $k32::WaitForSingleObject($hInst, 0)
     if ($r -eq 0) { $script:endConfirmed = $true; return $false }
@@ -2513,6 +2611,9 @@ if ($UserFiles) {
   try { Write-Result $text } catch { exit }
   # Versuchsordner (Eingabedateien des Updates) nur bei belegtem Ende loeschen
   if ($Attempt -and $endConfirmed) { Remove-Item -LiteralPath $Attempt -Recurse -Force }
+} elseif ($Attempt -and $endConfirmed) {
+  # mit Administratorrechten liegt der Versuchsordner geschuetzt unter ProgramData
+  Remove-Item -LiteralPath $Attempt -Recurse -Force
 }
 # alte Instanz muss beendet sein (Ladefehler kommen sehr frueh)
 $deadline = (Get-Date).AddSeconds(60)

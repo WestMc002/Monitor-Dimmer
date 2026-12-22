@@ -359,30 +359,25 @@ namespace MonitorDimmer
         private Dictionary<int, string> LoadMap()
         {
             var map = new Dictionary<int, string>();
-            try
+            string[] lines = DataFile.ReadLines(_mapFile, SafeIo.SmallFile); // nicht lesbar: gesperrt und gemeldet
+            if (lines == null) return map;
+            foreach (string line in lines)
             {
-                if (!File.Exists(_mapFile)) return map;
-                string[] lines = SafeIo.ReadLines(_mapFile, SafeIo.SmallFile, Encoding.UTF8); // einmal öffnen, Grenze beim Lesen
-                if (lines == null) return map;
-                foreach (string line in lines)
-                {
-                    int eq = line.IndexOf('=');
-                    int handle;
-                    if (eq <= 0 || !int.TryParse(line.Substring(0, eq).Trim(), out handle) || handle < 0) continue;
-                    string id = line.Substring(eq + 1).Trim();
-                    if (id.Length > 0) map[handle] = id;
-                }
+                int eq = line.IndexOf('=');
+                int handle;
+                if (eq <= 0 || !int.TryParse(line.Substring(0, eq).Trim(), out handle) || handle < 0) continue;
+                string id = line.Substring(eq + 1).Trim();
+                if (id.Length > 0) map[handle] = id;
             }
-            catch (Exception ex) { Log.Warn("Monitor-Zuordnung nicht lesbar: {0}", ex.Message); }
             return map;
         }
 
         private void SaveMap(Dictionary<int, string> map)
         {
+            if (DataFile.Problem(_mapFile) != null) return; // schon gemeldet; die vorhandene Zuordnung nicht überschreiben
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_mapFile));
-                File.WriteAllLines(_mapFile, map.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value).ToArray());
+                DataFile.WriteLines(_mapFile, map.OrderBy(kv => kv.Key).Select(kv => kv.Key + "=" + kv.Value), new UTF8Encoding(false));
                 Log.Info("Monitor-Zuordnung gespeichert ({0})", Path.GetFileName(_mapFile));
             }
             catch (Exception ex) { Log.Warn("Monitor-Zuordnung nicht speicherbar: {0}", ex.Message); }

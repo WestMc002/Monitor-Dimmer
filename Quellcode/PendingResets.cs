@@ -30,6 +30,9 @@ namespace MonitorDimmer
     {
         public const int MaxAttempts = 3;
 
+        /// <summary>Grenze beim Lesen (wenige Zeilen je Profil).</summary>
+        private const int MaxFileSize = 1024 * 1024;
+
         internal enum State { Open, Begun, Running, Failed }
 
         internal sealed class StepState
@@ -60,11 +63,28 @@ namespace MonitorDimmer
         private readonly string _path;
         private readonly object _lock = new object();
         private readonly List<Entry> _entries;
+        private string _saveError;
 
         public PendingResets(string path)
         {
             _path = path;
             _entries = Load(path);
+        }
+
+        /// <summary>
+        /// Grund, warum der aktuelle Stand nicht in der Merkdatei steht (letztes Schreiben fehlgeschlagen oder Datei
+        /// gesperrt); null = gespeichert. Jedes Schreiben enthält alle Einträge, ein späteres gelungenes behebt den Fehler.
+        /// </summary>
+        public string SaveError { get { lock (_lock) return _saveError; } }
+
+        /// <summary>Nach einem Schreibfehler noch einmal versuchen; liefert den verbleibenden Fehler (null = gespeichert).</summary>
+        public string RetrySave()
+        {
+            lock (_lock)
+            {
+                if (_saveError != null) Save();
+                return _saveError;
+            }
         }
 
         /// <summary>Kopie der Einträge.</summary>
@@ -80,8 +100,9 @@ namespace MonitorDimmer
         }
 
         /// <summary>Vor dem Zurücksetzen beim Beenden: alle Schritte als offen merken. Schritte, die vom letzten Mal noch
-        /// laufen, bleiben so (nicht noch einmal starten). Versuche bleiben erhalten.</summary>
-        public void Begin(string profile, IEnumerable<string> keys)
+        /// laufen, bleiben so (nicht noch einmal starten). Versuche bleiben erhalten.
+        /// false = nicht gespeichert (siehe SaveError): Das Nachholen beim nächsten Start ist dann nicht gesichert.</summary>
+        public bool Begin(string profile, IEnumerable<string> keys)
         {
             lock (_lock)
             {
@@ -94,7 +115,7 @@ namespace MonitorDimmer
                     else if (s.State != State.Running) { s.State = State.Open; s.Pid = 0; s.StartTicks = 0; }
                 }
                 if (e.Steps.Count == 0) _entries.Remove(e);
-                Save();
+                return Save();
             }
         }
 
@@ -205,7 +226,7 @@ namespace MonitorDimmer
                 sum.Attempts = e.Attempts;
                 sum.Running.AddRange(e.Steps.Where(x => x.State == State.Running));
                 if (e.Steps.Count == 0) _entries.Remove(e);
-                sum.Complete = Find(profile) == null;
+                sum.Complete = e.Steps.Count == 0 && sum.GaveUp.Count == 0; // aufgegeben ist nicht erledigt
                 Save();
                 return sum;
             }
@@ -258,11 +279,11 @@ namespace MonitorDimmer
             var list = new List<Entry>();
             try
             {
-                if (!File.Exists(path)) return list;
+                string[] lines = DataFile.ReadLines(path, MaxFileSize); // nicht lesbar: gesperrt und gemeldet
+                if (lines == null) return list;
                 Entry cur = null;
-                foreach (var raw in (SafeIo.ReadText(path, 65536, Encoding.UTF8) ?? "").Split('\n'))
+                foreach (string line in lines)
                 {
-                    string line = raw.TrimEnd('\r');
                     if (line.StartsWith("P\t", StringComparison.Ordinal))
                     {
                         var parts = line.Split(new[] { '\t' }, 3);
@@ -292,15 +313,23 @@ namespace MonitorDimmer
             return list;
         }
 
-        /// <summary>Schreiben (nur unter _lock); ohne Einträge wird die Datei gelöscht.</summary>
-        private void Save()
+        /// <summary>Schreiben (nur unter _lock); ohne Einträge wird die Datei gelöscht. false = Fehler, siehe SaveError.</summary>
+        private bool Save()
         {
+            string blocked = DataFile.Problem(_path);
+            if (blocked != null)
+            {
+                // vorhandene Einträge nicht überschreiben; ohne eigene Einträge fehlt nichts (die Datei selbst ist schon gemeldet)
+                _saveError = _entries.Count == 0 ? null : blocked;
+                return _saveError == null;
+            }
             try
             {
                 if (_entries.Count == 0)
                 {
-                    if (File.Exists(_path)) File.Delete(_path);
-                    return;
+                    if (File.Exists(_path)) SafeFile.DeleteFile(_path);
+                    _saveError = null;
+                    return true;
                 }
                 var sb = new StringBuilder();
                 foreach (var e in _entries)
@@ -309,9 +338,16 @@ namespace MonitorDimmer
                     foreach (var s in e.Steps)
                         sb.Append("S\t").Append(s.State).Append('\t').Append(s.Pid).Append('\t').Append(s.StartTicks).Append('\t').Append(s.Key).Append('\n');
                 }
-                File.WriteAllText(_path, sb.ToString(), new UTF8Encoding(false));
+                SafeFile.WriteText(_path, sb.ToString(), new UTF8Encoding(false), check: true);
+                _saveError = null;
+                return true;
             }
-            catch (Exception ex) { Log.Warn("Merkdatei zum Zurücksetzen nicht gespeichert: {0}", ex.Message); }
+            catch (Exception ex)
+            {
+                _saveError = ex.Message;
+                Log.Warn("Merkdatei zum Zurücksetzen nicht gespeichert: {0}", ex.Message);
+                return false;
+            }
         }
     }
 }

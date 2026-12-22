@@ -7,7 +7,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Xml.Linq;
 
 namespace MonitorDimmer
 {
@@ -69,18 +68,6 @@ namespace MonitorDimmer
                 while ((line = reader.ReadLine()) != null) lines.Add(line);
             }
             return lines.ToArray();
-        }
-
-        /// <summary>
-        /// XML-Datei begrenzt laden (Kodierung erkennt XDocument wie bei XDocument.Load(path)).
-        /// Zu groß = InvalidDataException (wird wie eine beschädigte Datei behandelt).
-        /// </summary>
-        public static XDocument LoadXml(string path, LoadOptions options)
-        {
-            byte[] data = ReadBytes(path, ConfigFile);
-            if (data == null) throw new InvalidDataException("Die Datei „" + Path.GetFileName(path) + "“ ist zu groß (höchstens 16 MiB).");
-            using (var ms = new MemoryStream(data))
-                return XDocument.Load(ms, options);
         }
     }
 }

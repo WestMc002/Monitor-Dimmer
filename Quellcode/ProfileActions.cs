@@ -871,7 +871,7 @@ namespace MonitorDimmer
         private static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
 
         /// <summary>Größer gilt die Datei als beschädigt (sie enthält nur wenige Zeilen).</summary>
-        private const long MaxFileSize = 1024 * 1024;
+        private const int MaxFileSize = 1024 * 1024;
 
         private static readonly object Sync = new object();
         private static string _config = "Default";
@@ -928,6 +928,7 @@ namespace MonitorDimmer
                     Migrate(path);
                     bool dirty;
                     var list = Load(path, out dirty);
+                    if (DataFile.Problem(path) != null) return; // vorhandene Einträge nicht überschreiben
                     if (change(list) || dirty) Save(path, list);
                 }
                 catch (Exception ex) { Log.Warn("Beendete Programme: {0}", ex.Message); }
@@ -949,8 +950,8 @@ namespace MonitorDimmer
             {
                 string old = OldFilePath;
                 if (!File.Exists(old)) return;
-                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(old) > MaxAge) { File.Delete(old); return; }
-                if (_config == "Default" && !File.Exists(path)) File.Move(old, path);
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(old) > MaxAge) { SafeFile.DeleteFile(old); return; }
+                if (_config == "Default" && !File.Exists(path)) DataFile.MoveOld(old, path);
             }
             catch (Exception ex) { Log.Warn("Beendete Programme: alte Datei nicht übernommen: {0}", ex.Message); }
         }
@@ -959,14 +960,8 @@ namespace MonitorDimmer
         {
             dirty = false;
             var list = new List<Entry>();
-            if (!File.Exists(path)) return list;
-            string[] lines = SafeIo.ReadLines(path, (int)MaxFileSize, Encoding.UTF8); // einmal öffnen, Grenze beim Lesen
-            if (lines == null)
-            {
-                Log.Warn("Beendete Programme: Datei zu groß, wird verworfen");
-                dirty = true;
-                return list;
-            }
+            string[] lines = DataFile.ReadLines(path, MaxFileSize); // nicht lesbar oder zu groß: gesperrt und gemeldet
+            if (lines == null) return list;
             foreach (var line in lines)
             {
                 var f = line.Split('\t');
@@ -989,26 +984,12 @@ namespace MonitorDimmer
 
         private static void Save(string path, List<Entry> list)
         {
-            if (list.Count == 0) { if (File.Exists(path)) File.Delete(path); return; }
+            if (list.Count == 0) { if (File.Exists(path)) SafeFile.DeleteFile(path); return; }
             // Startparameter nur verschlüsselt (DPAPI, nur dieses Benutzerkonto): sie können Zugangsdaten enthalten
             string text = string.Join("\r\n", list.Select(e => Clean(e.Profile) + "\t" + Clean(e.Kind) + "\t" + Clean(e.Path) + "\t" +
                 Protect(e.Args ?? "") + "\t" + e.Saved.ToString("o", System.Globalization.CultureInfo.InvariantCulture))) + "\r\n";
             var bytes = new UTF8Encoding(false).GetBytes(text);
-            string temp = path + ".teil-" + Guid.NewGuid().ToString("N");
-            try
-            {
-                using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    fs.Write(bytes, 0, bytes.Length);
-                    fs.Flush(true);
-                }
-                if (File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
-            }
-            finally
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-            }
+            SafeFile.WriteBytes(path, bytes, check: true);
         }
 
         /// <summary>Tabulatoren und Zeilenumbrüche trennen Felder und Einträge – in Werten durch Leerzeichen ersetzen.</summary>

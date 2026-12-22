@@ -299,6 +299,12 @@ FEATURES
   most 2 minutes).
 - Changes to Default.xml are applied automatically. If the file is invalid,
   the previous settings stay active.
+- If Default.xml cannot be read at start (damaged, a different file or from a
+  newer version), a message shows the path and the reason: "Start over"
+  creates a new configuration (the old one is kept next to it as
+  Default-alt-<date>.xml), "Continue without saving" runs with the initial
+  configuration until the next start and does not change the file, "Exit" does
+  not start.
 - On exit, sign-out and after crashes the monitors are undimmed.
 - The log is moved to Default.old.log at 5 MB.
 - Footer in all windows with the GS logo (Resources\GS-Logo.png), name and

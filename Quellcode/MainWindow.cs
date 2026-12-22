@@ -306,44 +306,45 @@ namespace MonitorDimmer
             return 44;
         }
 
-        internal static void SaveRowUnits(int units)
+        internal static string SaveRowUnits(int units)
         {
-            if (Demo.Active) return;
+            if (Demo.Active) return null;
             var ini = ReadIni();
             ini["zeilenhoehe"] = units.ToString();
-            WriteIni(ini);
+            return WriteIni(ini);
         }
 
         private static Dictionary<string, string> ReadIni()
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                string[] lines = System.IO.File.Exists(WindowSettings)
-                    ? SafeIo.ReadLines(WindowSettings, SafeIo.SmallFile, System.Text.Encoding.UTF8) : null;
-                if (lines != null)
-                    foreach (var line in lines)
-                    {
-                        string t = line.Trim();
-                        int eq = t.IndexOf('=');
-                        if (t.StartsWith(";") || eq <= 0) continue;
-                        d[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim();
-                    }
-            }
-            catch { }
+            string[] lines = DataFile.ReadLines(WindowSettings, SafeIo.SmallFile); // nicht lesbar: gesperrt und gemeldet
+            if (lines != null)
+                foreach (var line in lines)
+                {
+                    string t = line.Trim();
+                    int eq = t.IndexOf('=');
+                    if (t.StartsWith(";") || eq <= 0) continue;
+                    d[t.Substring(0, eq).Trim()] = t.Substring(eq + 1).Trim();
+                }
             return d;
         }
 
-        private static void WriteIni(Dictionary<string, string> values)
+        /// <summary>Fehler beim Schreiben: Text für die Anzeige, sonst null.</summary>
+        private static string WriteIni(Dictionary<string, string> values)
         {
             try
             {
+                DataFile.ThrowIfBlocked(WindowSettings);
                 var lines = new List<string> { "; Monitor Dimmer - Fenster" };
                 foreach (var kv in values) lines.Add(kv.Key + "=" + kv.Value);
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(WindowSettings));
-                System.IO.File.WriteAllLines(WindowSettings, lines);
+                DataFile.WriteLines(WindowSettings, lines, new System.Text.UTF8Encoding(false));
+                return null;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log.Warn("Fenster.ini nicht gespeichert: {0}", ex.Message);
+                return ex.Message;
+            }
         }
 
         private readonly ToolTip _navTip;

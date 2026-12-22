@@ -69,7 +69,7 @@ namespace MonitorDimmer
         /// <summary>Optionales Kästchen (z. B. „Nicht mehr fragen“); null = keins.</summary>
         public bool Checked { get { return _check != null && _check.Checked; } }
 
-        public MsgDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def, bool hasOwner, string checkText = null)
+        public MsgDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def, bool hasOwner, string checkText = null, string[] labels = null)
         {
             _icon = icon;
             Theme.Refresh();
@@ -95,6 +95,15 @@ namespace MonitorDimmer
             // Breite nach Textlänge: mindestens 420, höchstens 600 × Skalierung
             int count = buttons == MessageBoxButtons.YesNoCancel || buttons == MessageBoxButtons.AbortRetryIgnore ? 3 : buttons == MessageBoxButtons.OK ? 1 : 2;
             int minW = Math.Max(S(420), 2 * pad + count * S(120) + (count - 1) * S(10)), maxW = Math.Max(S(600), minW); // Platz für die Knöpfe (120 × 36)
+            if (labels != null)
+            {
+                // eigene Beschriftungen: Platz für gleich breite Knöpfe nach dem längsten Text
+                int widest = S(120);
+                foreach (var l in labels)
+                    using (var b = new ModernButton(l, '\0', false, k)) widest = Math.Max(widest, b.Width);
+                minW = Math.Max(minW, 2 * pad + count * widest + (count - 1) * S(10));
+                maxW = Math.Max(maxW, minW);
+            }
             int maxText = maxW - textLeft - pad;
             Size need;
             using (var f = new Font("Segoe UI", 9.5f))
@@ -140,6 +149,7 @@ namespace MonitorDimmer
                 case MessageBoxButtons.AbortRetryIgnore: defs.Add(Pair(L.T("Abbrechen", "Abbruch"), DialogResult.Abort)); defs.Add(Pair(L.T("Wiederholen"), DialogResult.Retry)); defs.Add(Pair(L.T("Ignorieren"), DialogResult.Ignore)); break;
                 default: defs.Add(Pair("OK", DialogResult.OK)); break;
             }
+            for (int i = 0; labels != null && i < labels.Length && i < defs.Count; i++) defs[i] = Pair(labels[i], defs[i].Value);
             int defIndex = def == MessageBoxDefaultButton.Button2 ? 1 : def == MessageBoxDefaultButton.Button3 ? 2 : 0;
             if (defIndex >= defs.Count) defIndex = 0;
 

@@ -55,6 +55,7 @@ namespace MonitorDimmer
         private ForegroundInfo _lastCandidate;    // zuletzt aktives "fremdes" Programm (für "zur Liste hinzufügen")
         private string _matchedBy;                // Programm, das die Dimmung ausgelöst hat
         private bool _exiting;
+        private bool _quitByUser; // „Beenden“ gewählt (nicht Update-Neustart): Meldungen beim Beenden sind möglich
         private Icon _icon;
         private readonly Dictionary<string, string> _hotkeyStatus = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private bool _hotkeysSuspended;
@@ -90,6 +91,39 @@ namespace MonitorDimmer
             return menu;
         }
 
+        /// <summary>Beim Start in der Meldung „Konfiguration nicht lesbar“ „Beenden“ gewählt.</summary>
+        internal sealed class StartCancelledException : Exception { }
+
+        /// <summary>
+        /// Konfiguration beim Start laden. Ist sie vorhanden, aber nicht lesbar (beschädigt, falsche Datei, neuere Version):
+        /// Meldung mit Pfad und Grund und drei Möglichkeiten (Regel „Eigene Einstellungs- und Datendateien laden“). Ohne
+        /// Speichern läuft Monitor Dimmer mit der Startkonfiguration, die Datei bleibt bis zum Neustart unverändert.
+        /// </summary>
+        private AppConfig LoadConfigAtStart()
+        {
+            try { return AppConfig.Load(_configPath); }
+            catch (DataFileException ex)
+            {
+                DataFile.Block(_configPath, ex.Message, false); // steht damit auch im Protokoll
+                string text = L.T("Die Konfiguration kann nicht geladen werden:") + "\r\n" + _configPath + "\r\n\r\n" + ex.Message + "\r\n\r\n" +
+                    L.T("„Neu beginnen“ legt eine neue Konfiguration an, die alte Datei bleibt als Kopie im selben Ordner. „Ohne Speichern weiter“ verwendet bis zum nächsten Start die Startkonfiguration und ändert die Datei nicht.");
+                DialogResult r;
+                using (var dlg = new MsgDialog(text, "Monitor Dimmer", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, false, null,
+                    new[] { L.T("Neu beginnen"), L.T("Ohne Speichern weiter"), L.T("Beenden") }))
+                    r = dlg.ShowDialog();
+                if (r == DialogResult.Yes)
+                {
+                    string copy = DataFile.StartOver(_configPath);
+                    Log.Warn("Konfiguration neu begonnen, alte Datei: {0}", copy);
+                    AppConfig.EnsureExists(_configPath);
+                    return AppConfig.Load(_configPath);
+                }
+                if (r != DialogResult.No) throw new StartCancelledException();
+                Log.Warn("Weiter mit der Startkonfiguration, ohne zu speichern");
+                return AppConfig.LoadBuiltIn(_configPath);
+            }
+        }
+
         public TrayApp(string baseDir, string dataDir, string configName)
         {
             _baseDir = baseDir;
@@ -107,7 +141,7 @@ namespace MonitorDimmer
                 AppConfig.EnsureExists(_configPath);
                 Log.Info("Erster Start: Startkonfiguration angelegt");
             }
-            _config = AppConfig.Load(_configPath);
+            _config = LoadConfigAtStart();
             L.Set(L.ParseSetting(_config.Language));
             ActionSeal.SetConfig(_config, _configPath, _resourcesDir); // Prüfwert für Aktionen mit Adminrechten
             StoppedRegistry.Init(configName); // eigene Datei je Konfiguration
@@ -128,7 +162,8 @@ namespace MonitorDimmer
             _tray.Icon = LoadIcon();
             _tray.ContextMenuStrip = new ContextMenuStrip();
             _sync = System.Threading.SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            ResumePendingReset(); // vor dem ersten Profilwechsel: beim letzten Beenden nicht (ganz) geklapptes Zurücksetzen
+            // mit der Startkonfiguration („Ohne Speichern weiter“) fehlen die Profile: Merkdatei für den nächsten Start liegen lassen
+            if (DataFile.Problem(_configPath) == null) ResumePendingReset(); // vor dem ersten Profilwechsel: beim letzten Beenden nicht (ganz) geklapptes Zurücksetzen
             // Monitor nimmt die Werte nicht an: kommt aus dem DDC-Thread, Hinweis im Infobereich
             _monitors.Problem += text => _sync.Post(_ => { if (!_exiting) ShowBalloon(text, ToolTipIcon.Warning); }, null);
             _tray.ContextMenuStrip.Opening += (s, e) => BuildMenu();
@@ -144,6 +179,11 @@ namespace MonitorDimmer
             ModernMenuBuilder.KeepOpenForToggles(_tray.ContextMenuStrip);
             BuildMenu();
             _tray.Visible = true;
+            // eigene Dateien, die nicht lesbar sind (Monitore.ini, Update.ini, Fenster.ini, Merkdatei): Hinweis mit Pfad und Grund
+            DataFile.SetNotify(text => _sync.Post(_ =>
+            {
+                if (!_exiting) ShowBalloon(L.T("Datei nicht lesbar, sie wird bis zum Neustart nicht geschrieben:") + "\r\n" + text, ToolTipIcon.Warning);
+            }, null));
 
             _undimTimer.Tick += (s, e) => { _undimTimer.Stop(); Evaluate(true); };
             _reloadTimer.Tick += (s, e) => { _reloadTimer.Stop(); ReloadConfig(false); };
@@ -580,6 +620,12 @@ namespace MonitorDimmer
 
         private void ReloadConfig(bool quiet)
         {
+            // beim Start nicht lesbar („Ohne Speichern weiter“): bis zum Neustart gilt die Startkonfiguration
+            if (DataFile.Problem(_configPath) != null)
+            {
+                Log.Info("Konfiguration geändert - wird erst nach einem Neustart gelesen");
+                return;
+            }
             AppConfig cfg;
             try
             {
@@ -1069,6 +1115,7 @@ namespace MonitorDimmer
         private void Quit()
         {
             if (_main != null && !_main.IsDisposed && !_main.ConfirmDiscard()) return;
+            _quitByUser = true;
             ExitThread();
         }
 
@@ -1230,10 +1277,12 @@ namespace MonitorDimmer
                 _configWatcher.EnableRaisingEvents = true;
             }
             // Update-Schalter sind PC-bezogen (nicht in der Konfiguration, nicht in Sicherungen)
+            string localError = null; // Schreibfehler der beiden INI-Dateien: übrige Einstellungen trotzdem übernehmen, am Ende melden
             if (Updater.Auto != v.UpdateCheck || Updater.AutoInstall != v.UpdateAutoInstall)
             {
                 Updater.Auto = v.UpdateCheck;
-                Updater.AutoInstall = v.UpdateCheck && v.UpdateAutoInstall;
+                if (Updater.SettingsError == null) Updater.AutoInstall = v.UpdateCheck && v.UpdateAutoInstall;
+                localError = Updater.SettingsError;
                 Log.Info("Automatisch prüfen: {0}, automatisch aktualisieren: {1}", Updater.Auto ? "an" : "aus", Updater.AutoInstall ? "an" : "aus");
                 if (Updater.AutoInstall) TryAutoUpdate(); // schon eine neue Version bekannt: gleich versuchen
             }
@@ -1241,9 +1290,13 @@ namespace MonitorDimmer
             // Zeilenhöhe der Hauptlisten: lokal (Fenster.ini), gilt gleich für die offenen Seiten
             if (v.RowUnits != BufferedListView.UserRowUnits)
             {
-                MainWindow.SaveRowUnits(v.RowUnits);
-                BufferedListView.SetUserRowUnits(v.RowUnits);
-                Log.Info("Zeilenhöhe: {0}", v.RowUnits);
+                string rowError = MainWindow.SaveRowUnits(v.RowUnits);
+                if (rowError == null)
+                {
+                    BufferedListView.SetUserRowUnits(v.RowUnits);
+                    Log.Info("Zeilenhöhe: {0}", v.RowUnits);
+                }
+                else localError = localError ?? rowError;
             }
             if (languageChanged)
             {
@@ -1259,7 +1312,7 @@ namespace MonitorDimmer
                     OpenPage(_pageGeneral);
                 }, null);
             }
-            return null;
+            return localError == null ? null : L.T("Einstellung konnte nicht gespeichert werden:") + " " + localError;
         }
 
         private string SaveActions(ActionsForm f)
@@ -1304,7 +1357,7 @@ namespace MonitorDimmer
         {
             ConfigBackup.Create(_configPath);
             string dir = ConfigBackup.Folder(_configPath);
-            try { Directory.CreateDirectory(dir); } catch { }
+            try { SafeFile.CreateFolder(dir); } catch { }
             OpenFile(dir, false);
         }
 
@@ -1687,7 +1740,13 @@ namespace MonitorDimmer
                     string name = _scriptProfile.Name;
                     // Merkdatei vorher: endet das Programm während des Wartens (z. B. Windows fährt herunter), holt der
                     // nächste Start das Zurücksetzen nach
-                    _resets.Begin(name, EventRunner.UnappliedKeys(_scriptProfile));
+                    if (!_resets.Begin(name, EventRunner.UnappliedKeys(_scriptProfile)))
+                    {
+                        // trotzdem zurücksetzen; der Hinweis kommt sofort, falls das Programm vorher endet
+                        Log.Error("Zurücksetzen von \"{0}\" nicht vorgemerkt - endet das Programm vorher, wird es beim nächsten Start nicht sicher nachgeholt: {1}",
+                            name, _resets.SaveError);
+                        ShowBalloon(L.F("Das Zurücksetzen von „{0}“ konnte nicht vorgemerkt werden. Bitte den PC erst ausschalten, wenn es fertig ist.", name), ToolTipIcon.Warning);
+                    }
                     bool finished = false;
                     // noch nicht begonnenes Anwenden entfällt samt Zurücksetzen; sonst wird jeder Schritt verfolgt
                     var queued = _events.Unapply(_scriptProfile, _resets.Tracker(name), () => finished = true);
@@ -1699,10 +1758,22 @@ namespace MonitorDimmer
                         try { _tray.Visible = false; } catch { } // Programm ist für den Nutzer schon beendet
                         done = _events.Flush(27000);
                     }
-                    if (done && finished) ReportReset(name, false);
-                    else
-                        Log.Error("Aktionen zum Zurücksetzen von \"{0}\" beim Beenden nicht fertig ({1} Aufträge offen) - sie werden beim nächsten Start nachgeholt",
-                            name, _events.Pending);
+                    bool complete = done && finished && ReportReset(name, false);
+                    string unsaved = _resets.RetrySave();
+                    if (!(done && finished))
+                        Log.Error("Aktionen zum Zurücksetzen von \"{0}\" beim Beenden nicht fertig ({1} Aufträge offen) - {2}",
+                            name, _events.Pending, unsaved == null ? "sie werden beim nächsten Start nachgeholt" : "Nachholen beim nächsten Start nicht gesichert");
+                    if (unsaved != null)
+                    {
+                        string text = ResetNotSaved(name, complete, unsaved);
+                        if (_quitByUser)
+                        {
+                            // Kurzmeldungen verschwinden mit dem Symbol, deshalb ein Fenster. Beim Update-Neustart nicht: Er wartet
+                            // auf das Programmende, dort bleibt es beim Protokoll.
+                            try { _tray.Visible = false; } catch { }
+                            MessageBox.Show(text, "Monitor Dimmer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        }
+                    }
                     _scriptProfile = _config.Undimmed;
                 }
             }
@@ -1806,12 +1877,14 @@ namespace MonitorDimmer
                 Log.Warn("Zurücksetzen von \"{0}\": Prozess {1} endete mit Exitcode {2} - laut SuccessExitCodes fehlgeschlagen, wird beim nächsten Start wiederholt: {3}",
                     profile, pid, code.Value, what);
                 _resets.Fail(profile, key);
+                WarnResetNotSaved(profile, false);
                 return;
             }
             if (code.HasValue && known)
             {
                 Log.Info("Zurücksetzen von \"{0}\": Prozess {1} beendet (Exitcode {2}) - Schritt abgeschlossen", profile, pid, code.Value);
                 _resets.Done(profile, key);
+                WarnResetNotSaved(profile, true);
                 return;
             }
             if (ended && known && rule == null)
@@ -1819,6 +1892,7 @@ namespace MonitorDimmer
                 // ohne Regel zählt nur das Ende, und das ist sicher
                 Log.Info("Zurücksetzen von \"{0}\": Prozess {1} ist beendet - Schritt abgeschlossen", profile, pid);
                 _resets.Done(profile, key);
+                WarnResetNotSaved(profile, true);
                 return;
             }
             Log.Warn("Zurücksetzen von \"{0}\": Abschluss unbekannt ({1}) - wird nicht automatisch wiederholt, bitte von Hand prüfen: {2}",
@@ -1831,18 +1905,40 @@ namespace MonitorDimmer
             }, null);
         }
 
-        /// <summary>Ergebnis eines Rücksetzauftrags auswerten (Merkdatei, Protokoll, Hinweis, Beobachtung).</summary>
-        private void ReportReset(string name, bool atStart)
+        /// <summary>Merkdatei nicht gespeichert: protokollieren und Text für die Anzeige liefern (complete = alles zurückgesetzt).</summary>
+        private string ResetNotSaved(string name, bool complete, string reason)
+        {
+            Log.Error("Zurücksetzen von \"{0}\": Merkdatei nicht auf dem aktuellen Stand ({1}) - {2}", name, reason,
+                complete ? "erledigte Schritte laufen beim nächsten Start eventuell noch einmal" : "Nachholen beim nächsten Start nicht gesichert");
+            return (complete
+                ? L.F("Das Zurücksetzen von „{0}“ ist erledigt, konnte aber nicht vermerkt werden. Beim nächsten Start laufen Schritte eventuell noch einmal.", name)
+                : L.F("Das Zurücksetzen von „{0}“ ist nicht abgeschlossen und konnte nicht vorgemerkt werden. Es wird beim nächsten Start nicht sicher nachgeholt, bitte von Hand prüfen.", name)) +
+                "\r\n\r\n" + _configPath + ".zuruecksetzen\r\n" + reason;
+        }
+
+        /// <summary>Im Betrieb (Nachholen beim Start, beobachtete Prozesse): Merkdatei nicht gespeichert = Kurzmeldung.</summary>
+        private void WarnResetNotSaved(string name, bool complete)
+        {
+            string reason = _resets.RetrySave();
+            if (reason == null) return;
+            string text = ResetNotSaved(name, complete, reason);
+            _sync.Post(_ => { if (!_exiting) ShowBalloon(text, ToolTipIcon.Warning); }, null);
+        }
+
+        /// <summary>Ergebnis eines Rücksetzauftrags auswerten (Merkdatei, Protokoll, Hinweis, Beobachtung); true = alles erledigt.</summary>
+        private bool ReportReset(string name, bool atStart)
         {
             var sum = _resets.Finish(name);
+            if (atStart) WarnResetNotSaved(name, sum.Complete); // beim Beenden meldet ExitThreadCore
             if (sum.Complete)
             {
                 Log.Info("Aktionen zum Zurücksetzen von \"{0}\" {1}", name, atStart ? "nachgeholt" : "beim Beenden erledigt");
-                return;
+                return true;
             }
             if (sum.Failed.Count > 0)
-                Log.Warn("{0} Schritte beim Zurücksetzen von \"{1}\" fehlgeschlagen - werden beim nächsten Start wiederholt (Versuch {2} von {3})",
-                    sum.Failed.Count, name, sum.Attempts + 1, PendingResets.MaxAttempts);
+                Log.Warn("{0} Schritte beim Zurücksetzen von \"{1}\" fehlgeschlagen - {4} (Versuch {2} von {3})",
+                    sum.Failed.Count, name, sum.Attempts + 1, PendingResets.MaxAttempts,
+                    _resets.SaveError == null ? "werden beim nächsten Start wiederholt" : "Wiederholung beim nächsten Start nicht gesichert");
             if (sum.GaveUp.Count > 0)
             {
                 Log.Error("Zurücksetzen von \"{0}\" nach {1} Versuchen aufgegeben, nicht geklappt: {2}",
@@ -1859,6 +1955,7 @@ namespace MonitorDimmer
                 Log.Warn("Zurücksetzen von \"{0}\": Prozess {1} läuft noch - Abschluss offen", name, st.Pid);
                 if (atStart && !_exiting) WatchResetProcess(name, st); // beim Beenden prüft der nächste Start
             }
+            return false;
         }
 
         /// <summary>Notfall-Zurücksetzen nach einem Absturz.</summary>

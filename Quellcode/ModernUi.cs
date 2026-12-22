@@ -518,10 +518,11 @@ namespace MonitorDimmer
         private int Pad { get { return _kind == ButtonKind.Row ? U(12) : U(16); } }
         private int ArrowSize { get { return U(10); } }
 
-        /// <summary>Breite von Symbol, Text und Pfeil zusammen (ohne Rand).</summary>
-        private int ContentWidth(out int tw)
+        /// <summary>Breite von Symbol, Text und Pfeil zusammen (ohne Rand). Immer mit Graphics messen: Ohne wird NoPadding nicht
+        /// beachtet, die Breite ist zu groß und der Inhalt sitzt links der Mitte (Regel „Symbolgröße und Lage“, 22.12.2026).</summary>
+        private int ContentWidth(Graphics g, out int tw)
         {
-            tw = IconOnly ? 0 : TextRenderer.MeasureText(Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+            tw = IconOnly ? 0 : TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
             int w = tw;
             if (Glyph != '\0') w += GlyphSize + (IconOnly ? 0 : U(8));
             if (_menuArrow && !IconOnly) w += U(8) + ArrowSize;
@@ -533,7 +534,8 @@ namespace MonitorDimmer
             if (k <= 0) return;
             int h = U(HeightUnits);
             if (IconOnly && !_chevron) { Size = new Size(h, h); return; } // Symbolknopf: quadratisch, so hoch wie die Leiste bzw. das Feld
-            int tw, cw = ContentWidth(out tw);
+            int tw, cw;
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) cw = ContentWidth(g, out tw); // Bildschirm: der Knopf hat noch kein Handle
             int w = cw + 2 * Pad + (_chevron ? U(12) + U(12) : 0);
             Size = new Size(Math.Max(w, U(MinWidthUnits)), h);
         }
@@ -596,7 +598,7 @@ namespace MonitorDimmer
                 using (var pen = new Pen(border)) g.DrawPath(pen, p);
             }
 
-            int tw, cw = ContentWidth(out tw);
+            int tw, cw = ContentWidth(g, out tw);
             int x = _chevron ? U(12) : (Width - cw) / 2;
             if (_chevron)
             {
@@ -1018,7 +1020,7 @@ namespace MonitorDimmer
             backups.Click += (s, e) =>
             {
                 string dir = Path.Combine(AppData.Configurations, "Sicherungen");
-                try { Directory.CreateDirectory(dir); } catch { }
+                try { SafeFile.CreateFolder(dir); } catch { }
                 Open(dir, false);
             };
             var close = new ModernButton(L.T("Schließen"), '\0', true, k) { DialogResult = DialogResult.Cancel };

@@ -5,7 +5,6 @@
 
 using System;
 using System.IO;
-using System.Text;
 using System.Threading;
 
 namespace MonitorDimmer
@@ -21,8 +20,7 @@ namespace MonitorDimmer
 
         public static void Init(string path)
         {
-            _path = path;
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            _path = path; // den Ordner legt SafeFile.Append an
         }
 
         /// <summary>0 oder kleiner = Standard (5 MB).</summary>
@@ -56,14 +54,8 @@ namespace MonitorDimmer
             {
                 try
                 {
-                    var fi = new FileInfo(_path);
-                    if (fi.Exists && fi.Length > _maxSize)
-                    {
-                        string old = Path.Combine(fi.DirectoryName, Path.GetFileNameWithoutExtension(_path) + ".old.log");
-                        if (File.Exists(old)) File.Delete(old);
-                        File.Move(_path, old);
-                    }
-                    File.AppendAllText(_path, line, Encoding.UTF8);
+                    // prüft Ordner und Datei am geöffneten Handle (keine Umleitung, kein Hardlink), auch beim Umbenennen
+                    SafeFile.Append(_path, line, _maxSize, Path.GetFileNameWithoutExtension(_path) + ".old.log");
                 }
                 catch
                 {

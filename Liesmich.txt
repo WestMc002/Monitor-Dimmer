@@ -7,6 +7,22 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.111          Eigene Dateien sicherer: Einstellungen, Sicherungen und
+                 Merkdateien werden vollständig in eine Hilfsdatei mit
+                 zufälligem Namen geschrieben und dann in einem Schritt
+                 ausgetauscht; das Protokoll wird nur in die echte Datei
+                 geschrieben (keine Verknüpfung). Ist die Konfiguration beim
+                 Start nicht lesbar, fragt Monitor Dimmer: "Neu beginnen",
+                 "Ohne Speichern weiter" oder "Beenden". Nicht lesbare
+                 kleine Dateien (z. B. Monitore.ini) werden gemeldet und bis
+                 zum Neustart nicht überschrieben. Kann das Zurücksetzen
+                 beim Beenden nicht vorgemerkt werden, weist Monitor Dimmer
+                 darauf hin; auch mehrmals fehlgeschlagene Schritte werden
+                 jetzt immer gemeldet. Inhalt der Knöpfe genau mittig.
+                 Mit Administratorrechten wird auch der Ordner geprüft: Ist er
+                 umgeleitet, wird dort nichts geschrieben. Updates mit
+                 Administratorrechten werden in einem geschützten Ordner
+                 unter ProgramData vorbereitet statt im Temp-Ordner.
   2.110          "Nummern anzeigen/ausblenden" auf der Seite "Monitore" mit
                  dem Monitor-Symbol (feste Symbolliste "Identifizieren").
   2.109          Symbole nach der festen Liste: "Release-Seite" mit Globus,
@@ -598,6 +614,12 @@ WAS IST NEU
 - Skripte laufen nacheinander, nie gleichzeitig (Wartezeit max. 2 Minuten).
 - Änderungen an Default.xml werden automatisch übernommen. Ist die Datei
   fehlerhaft, bleiben die alten Einstellungen aktiv.
+- Ist Default.xml schon beim Start nicht lesbar (beschädigt, andere Datei
+  oder von einer neueren Version), nennt eine Meldung Pfad und Grund:
+  "Neu beginnen" legt eine neue Konfiguration an (die alte bleibt als
+  Default-alt-<Datum>.xml daneben), "Ohne Speichern weiter" läuft bis zum
+  nächsten Start mit der Startkonfiguration und ändert die Datei nicht,
+  "Beenden" startet nicht.
 - Beim Beenden, Abmelden und nach Abstürzen werden die Monitore entdimmt.
 - Protokoll wird bei 5 MB nach Default.old.log verschoben.
 - Fußzeile in allen Fenstern mit GS-Logo (Resources\GS-Logo.png), Name und

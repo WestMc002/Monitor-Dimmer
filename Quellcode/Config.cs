@@ -213,17 +213,34 @@ namespace MonitorDimmer
         public static void EnsureExists(string path)
         {
             if (File.Exists(path)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
             using (var rs = typeof(AppConfig).Assembly.GetManifestResourceStream("Default.xml"))
             {
                 if (rs == null) throw new FileNotFoundException("Konfiguration nicht gefunden und keine Startkonfiguration eingebettet.", path);
-                using (var fs = File.Create(path)) rs.CopyTo(fs);
+                using (var ms = new MemoryStream())
+                {
+                    rs.CopyTo(ms);
+                    SafeFile.WriteBytes(path, ms.ToArray(), false, true); // legt auch den Ordner an, geprüft
+                }
             }
         }
 
         public static AppConfig Load(string path)
         {
-            var doc = SafeIo.LoadXml(path, LoadOptions.None);
+            return Read(DataFile.LoadConfig(path, LoadOptions.None), path);
+        }
+
+        /// <summary>Eingebettete Startkonfiguration (für „Ohne Speichern weiter“, wenn die vorhandene Datei nicht lesbar ist).</summary>
+        public static AppConfig LoadBuiltIn(string path)
+        {
+            using (var rs = typeof(AppConfig).Assembly.GetManifestResourceStream("Default.xml"))
+            {
+                if (rs == null) throw new FileNotFoundException("Keine Startkonfiguration eingebettet.", path);
+                return Read(XDocument.Load(rs), path);
+            }
+        }
+
+        private static AppConfig Read(XDocument doc, string path)
+        {
             var root = doc.Root;
             var cfg = new AppConfig();
             cfg.FilePath = path;
@@ -353,7 +370,7 @@ namespace MonitorDimmer
         /// <summary>Liest die Programmpfade eines Profils direkt aus der Datei.</summary>
         public static List<string> ReadProcessPaths(string configPath, string profileName)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.None);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.None);
             var pe = FindProfileElement(doc, profileName);
             var list = Child(pe, "ProcessExecutableFilePaths");
             if (list == null) return new List<string>();
@@ -374,7 +391,7 @@ namespace MonitorDimmer
         /// </summary>
         public static void SetProcessPaths(string configPath, string profileName, IEnumerable<string> paths)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.PreserveWhitespace);
             var pe = FindProfileElement(doc, profileName);
             XNamespace ns = pe.Name.Namespace;
             string pIndent = GetIndent(pe);
@@ -417,7 +434,7 @@ namespace MonitorDimmer
         /// <summary>Schreibt den Abschnitt &lt;Hotkeys&gt; neu (vorher Sicherung in Configurations\Sicherungen).</summary>
         public static void SetHotkeys(string configPath, IEnumerable<HotkeyDef> hotkeys)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var newList = new XElement(ns + "Hotkeys");
@@ -446,7 +463,7 @@ namespace MonitorDimmer
         /// <summary>Setzt eine einfache Einstellung direkt unter dem Wurzelelement, z. B. SmoothTransition (vorher Sicherung).</summary>
         public static void SetRootValue(string configPath, string name, string value)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var el = Child(root, name);
@@ -458,7 +475,7 @@ namespace MonitorDimmer
         /// <summary>Schreibt den Zeitplan (&lt;Schedule&gt;, vorher Sicherung).</summary>
         public static void SetSchedule(string configPath, ScheduleDef schedule)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var el = new XElement(ns + "Schedule",
@@ -496,7 +513,7 @@ namespace MonitorDimmer
         /// </summary>
         public static void SetActions(string configPath, IEnumerable<DimmingProfile> profiles, ICollection<string> removeHandlers)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var profilesEl = Child(root, "DimmingProfiles");
@@ -546,7 +563,7 @@ namespace MonitorDimmer
         /// <summary>Merkt Spielordner, die bei "Neue suchen" nicht mehr vorgeschlagen werden (vor DimmingProfiles).</summary>
         public static void AddIgnoredFolders(string configPath, IEnumerable<string> folders)
         {
-            var doc = SafeIo.LoadXml(configPath, LoadOptions.PreserveWhitespace);
+            var doc = DataFile.LoadConfig(configPath, LoadOptions.PreserveWhitespace);
             var root = doc.Root;
             XNamespace ns = root.Name.Namespace;
             var list = Child(root, "IgnoredGameFolders");
@@ -583,22 +600,17 @@ namespace MonitorDimmer
         private static void Save(XDocument doc, string configPath)
         {
             ConfigBackup.Create(configPath);
-            // Erst in eine Zwischendatei schreiben, dann austauschen: Default.xml ist nie halb geschrieben
-            string temp = configPath + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
-            try
+            byte[] data;
+            using (var ms = new MemoryStream())
             {
                 var settings = new XmlWriterSettings { Encoding = new UTF8Encoding(true), OmitXmlDeclaration = false };
-                using (var w = XmlWriter.Create(temp, settings))
-                {
-                    doc.Save(w);
-                }
-                if (File.Exists(configPath)) File.Replace(temp, configPath, null);
-                else File.Move(temp, configPath);
+                using (var w = XmlWriter.Create(ms, settings)) doc.Save(w);
+                data = ms.ToArray();
             }
-            finally
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-            }
+            // gleiche Grenze wie beim Lesen, damit nie eine Datei entsteht, die danach nicht mehr lesbar ist
+            if (data.Length > SafeIo.ConfigFile) throw new DataFileException(L.F("„{0}“ wäre zu groß und wurde nicht gespeichert.", Path.GetFileName(configPath)));
+            // vollständig in eine Hilfsdatei, dann in einem Schritt austauschen: Default.xml ist nie halb geschrieben
+            SafeFile.WriteBytes(configPath, data, check: true);
         }
 
         private static string GetIndent(XElement el)
@@ -689,9 +701,8 @@ namespace MonitorDimmer
         {
             try
             {
-                if (!File.Exists(configPath)) return null;
+                if (!File.Exists(configPath) || DataFile.Problem(configPath) != null) return null; // nicht lesbare Datei nicht sichern (verdrängt gute Sicherungen)
                 string dir = Folder(configPath);
-                Directory.CreateDirectory(dir);
                 MigrateOldBak(configPath, dir);
 
                 byte[] current = SafeIo.ReadBytes(configPath, SafeIo.ConfigFile); // einmal öffnen, Grenze beim Lesen
@@ -704,7 +715,7 @@ namespace MonitorDimmer
                 string dest = Path.Combine(dir, name + "_" + stamp + ".xml");
                 for (int i = 2; File.Exists(dest); i++)
                     dest = Path.Combine(dir, name + "_" + stamp + "-" + i + ".xml");
-                File.WriteAllBytes(dest, current);
+                SafeFile.WriteBytes(dest, current, false, true);
                 Log.Info("Sicherung angelegt: {0}", Path.GetFileName(dest));
                 Prune(configPath);
                 return dest;
@@ -732,7 +743,7 @@ namespace MonitorDimmer
         {
             foreach (var old in List(configPath).Skip(Keep))
             {
-                try { File.Delete(old); } catch { }
+                try { SafeFile.DeleteFile(old); } catch { }
             }
         }
 
@@ -756,8 +767,13 @@ namespace MonitorDimmer
                 string name = Path.GetFileNameWithoutExtension(configPath);
                 string stamp = File.GetLastWriteTime(bak).ToString("yyyy-MM-dd_HHmmss", CultureInfo.InvariantCulture);
                 string dest = Path.Combine(dir, name + "_" + stamp + ".xml");
-                if (File.Exists(dest)) File.Delete(bak);
-                else File.Move(bak, dest);
+                if (!File.Exists(dest))
+                {
+                    byte[] data = SafeIo.ReadBytes(bak, SafeIo.ConfigFile);
+                    if (data == null) return;
+                    SafeFile.WriteBytes(dest, data, false, true);
+                }
+                SafeFile.DeleteFile(bak);
             }
             catch { }
         }

@@ -517,6 +517,26 @@ namespace MonitorDimmer
             { "die Einstellungen der Aktionen (Profile, Aktionen oder alte Skripte)", "the action settings (profiles, actions or old scripts)" },
             { "die Datei „{0}“ (neu aufgerufen)", "the file “{0}” (newly called)" },
             { "die Datei „{0}“", "the file “{0}”" },
+            // ab 2.111: eigene Dateien geprüft laden
+            { "Der Ordner ist umgeleitet oder nicht sicher prüfbar. Mit Administratorrechten wird dort nichts geschrieben: {0}", "The folder is redirected or cannot be checked safely. With administrator rights nothing is written there: {0}" },
+            { "„{0}“ ist eine Verknüpfung.", "“{0}” is a link." },
+            { "„{0}“ bleibt unverändert, weil sich die Zugriffsrechte nicht übernehmen lassen: {1}", "“{0}” is left unchanged because its access rights cannot be carried over: {1}" },
+            { "„{0}“ wird gerade von einem anderen Programm geändert und wurde nicht ersetzt.", "“{0}” is being changed by another program and was not replaced." },
+            { "Das Zurücksetzen von „{0}“ konnte nicht vorgemerkt werden. Bitte den PC erst ausschalten, wenn es fertig ist.", "Resetting “{0}” could not be recorded. Please do not turn off the PC until it is finished." },
+            { "Das Zurücksetzen von „{0}“ ist erledigt, konnte aber nicht vermerkt werden. Beim nächsten Start laufen Schritte eventuell noch einmal.", "Resetting “{0}” is done but could not be recorded. Some steps may run again at the next start." },
+            { "Das Zurücksetzen von „{0}“ ist nicht abgeschlossen und konnte nicht vorgemerkt werden. Es wird beim nächsten Start nicht sicher nachgeholt, bitte von Hand prüfen.", "Resetting “{0}” is not finished and could not be recorded. It may not be completed at the next start, please check manually." },
+            { "Neu beginnen", "Start over" },
+            { "Ohne Speichern weiter", "Continue without saving" },
+            { "Die Konfiguration kann nicht geladen werden:", "The configuration cannot be loaded:" },
+            { "„Neu beginnen“ legt eine neue Konfiguration an, die alte Datei bleibt als Kopie im selben Ordner. „Ohne Speichern weiter“ verwendet bis zum nächsten Start die Startkonfiguration und ändert die Datei nicht.", "“Start over” creates a new configuration, the old file is kept as a copy in the same folder. “Continue without saving” uses the initial configuration until the next start and does not change the file." },
+            { "Datei nicht lesbar, sie wird bis zum Neustart nicht geschrieben:", "File not readable, it will not be written until the next start:" },
+            { "„{0}“ wird bis zum Neustart nicht geschrieben. {1}", "“{0}” will not be written until the next start. {1}" },
+            { "„{0}“ wäre zu groß und wurde nicht gespeichert.", "“{0}” would be too large and was not saved." },
+            { "Die Datei kann nicht gelesen werden: {0}", "The file cannot be read: {0}" },
+            { "Die Datei ist beschädigt: {0}", "The file is damaged: {0}" },
+            { "Die Datei hat einen anderen Inhalt als erwartet („{0}“ statt „{1}“).", "The file has different content than expected (“{0}” instead of “{1}”)." },
+            { "Die Versionsangabe der Datei ist ungültig.", "The version in the file is invalid." },
+            { "Die Datei stammt von einer neueren Version von Monitor Dimmer. Bitte Monitor Dimmer aktualisieren.", "The file comes from a newer version of Monitor Dimmer. Please update Monitor Dimmer." },
             };
         }
     }
