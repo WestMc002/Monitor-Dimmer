@@ -88,7 +88,7 @@ namespace MonitorDimmer
             _footer = new Panel { Dock = DockStyle.Bottom, BackColor = CBack, Padding = new Padding((int)(28 * k), 0, (int)(28 * k), 0) };
             var actions = new Panel { Dock = DockStyle.Top, Height = (int)(72 * k), BackColor = CBack };
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, BackColor = CBack, Padding = new Padding(0, (int)(16 * k), 0, 0) };
-            _identify = new ModernButton(L.T("Nummern ausblenden"), '\uE7B3', true, k) { Kind = ButtonKind.Bar };
+            _identify = new ModernButton(L.T("Nummern ausblenden"), '\uE7F4', true, k) { Kind = ButtonKind.Bar };
             _identify.Click += (s, e) => { if (_overlays.Count > 0) HideOverlays(); else ShowOverlays(); };
             left.Controls.Add(_identify);
             var close = new ModernButton(L.T("Schließen"), '\0', false, k) { Margin = new Padding(0) };
@@ -175,7 +175,7 @@ namespace MonitorDimmer
                 o.Show();
             }
             _identify.Text = L.T("Nummern ausblenden");
-            _identify.Glyph = '\uE7B3';
+            _identify.Glyph = '\uE7F4';
         }
 
         private void HideOverlays() { HideOverlays(true); }
@@ -187,7 +187,7 @@ namespace MonitorDimmer
             if (_overlays.Count > 0 && byUser) _overlaysHiddenByUser = true;
             _overlays.Clear();
             _identify.Text = L.T("Nummern auf Monitoren zeigen");
-            _identify.Glyph = '\uE7B3';
+            _identify.Glyph = '\uE7F4';
         }
 
         /// <summary>

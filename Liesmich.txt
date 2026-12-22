@@ -7,6 +7,8 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.110          "Nummern anzeigen/ausblenden" auf der Seite "Monitore" mit
+                 dem Monitor-Symbol (feste Symbolliste "Identifizieren").
   2.109          Symbole nach der festen Liste: "Release-Seite" mit Globus,
                  "Später" mit Uhr, "Wiederherstellen" mit Rückgängig, "Alle
                  neuen anhaken" mit "Alle auswählen", "Alle fehlenden
