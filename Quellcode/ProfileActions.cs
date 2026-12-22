@@ -104,6 +104,18 @@ namespace MonitorDimmer
     /// <summary>Führt Aktionen aus. Wird im Hintergrund-Thread des EventRunner aufgerufen.</summary>
     internal static class ActionExecutor
     {
+        /// <summary>
+        /// Ist die Meldung von Execute ein Fehlschlag, bei dem eine Wiederholung helfen kann? Fehler beginnen mit
+        /// „Fehler“, „Beendete wieder starten“ meldet Teilfehler als „… gestartet, n Fehler (…)“. Nicht als Fehlschlag
+        /// zählen: „übersprungen: …“ (Schutzprüfung, eine Wiederholung ändert nichts), „nicht vorhanden“, „läuft bereits“
+        /// und der Exitcode eigener Befehle (keine feste Bedeutung).
+        /// </summary>
+        public static bool Failed(string result)
+        {
+            if (string.IsNullOrEmpty(result)) return false;
+            return result.StartsWith("Fehler", StringComparison.Ordinal) || result.IndexOf(" Fehler (", StringComparison.Ordinal) >= 0;
+        }
+
         /// <summary>Führt eine Aktion aus und liefert eine kurze Meldung (für Protokoll und Test).</summary>
         public static string Execute(ActionDef a)
         {
@@ -345,8 +357,33 @@ namespace MonitorDimmer
 
         private static string Command(string cmd)
         {
-            int code = RunHidden(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c " + cmd, 120000, ActionSeal.CommandDir); // /d: ohne AutoRun aus der Registry
-            return code == int.MinValue ? "läuft nach 2 Minuten noch" : L.De("beendet (Exitcode {0})", code);
+            int pid = 0;
+            long started = 0;
+            int code = RunHidden(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c " + cmd, 120000, ActionSeal.CommandDir, // /d: ohne AutoRun aus der Registry
+                p =>
+                {
+                    pid = p.Id;
+                    started = StartTicks(p);
+                    var h = ProcessStarted;
+                    if (h != null) h(pid, started);
+                });
+            if (code != int.MinValue) return L.De("beendet (Exitcode {0})", code);
+            TimedOutPid = pid; // Abschluss offen: EventRunner merkt sich den Prozess statt den Schritt als erledigt zu werten
+            TimedOutStart = started;
+            return "läuft nach 2 Minuten noch";
+        }
+
+        /// <summary>Für EventRunner: meldet den gestarteten Prozess eines Befehls (Kennung und Startzeit).</summary>
+        [ThreadStatic] internal static Action<int, long> ProcessStarted;
+        /// <summary>Für EventRunner: Befehl lief nach der Wartezeit noch (0 = nein); vor jeder Aktion zurücksetzen.</summary>
+        [ThreadStatic] internal static int TimedOutPid;
+        [ThreadStatic] internal static long TimedOutStart;
+
+        /// <summary>Startzeit eines Prozesses (UTC-Ticks) zum Wiedererkennen; 0 = nicht lesbar.</summary>
+        internal static long StartTicks(Process p)
+        {
+            try { return p.StartTime.ToUniversalTime().Ticks; }
+            catch { return 0; }
         }
 
         /// <summary>Startet unsichtbar und wartet; int.MinValue = Zeit abgelaufen.</summary>
@@ -357,6 +394,12 @@ namespace MonitorDimmer
 
         /// <summary>workDir: fester Arbeitsordner (null = aktueller Ordner).</summary>
         internal static int RunHidden(string exe, string args, int timeoutMs, string workDir)
+        {
+            return RunHidden(exe, args, timeoutMs, workDir, null);
+        }
+
+        /// <summary>started: wird direkt nach dem Start mit dem Prozess aufgerufen.</summary>
+        internal static int RunHidden(string exe, string args, int timeoutMs, string workDir, Action<Process> started)
         {
             var psi = new ProcessStartInfo(exe, args)
             {
@@ -369,6 +412,11 @@ namespace MonitorDimmer
             };
             using (var p = Process.Start(psi))
             {
+                if (started != null)
+                {
+                    try { started(p); }
+                    catch (Exception ex) { Log.Warn("Prozessstart melden: {0}", ex.Message); }
+                }
                 p.OutputDataReceived += (s, e) => { };
                 p.ErrorDataReceived += (s, e) => { };
                 p.BeginOutputReadLine();

@@ -117,7 +117,7 @@ namespace MonitorDimmer
 
             // ---------- Fenster ----------
             var window = NewCard(L.T("Fenster"));
-            ActionRow(window, L.T("Standardgröße wiederherstellen"), L.T("Setzt Größe und Bildschirm des Fensters auf den Ausgangszustand zurück."), L.T("Wiederherstellen"), MenuHelper.ResetSize, () => ResetSize);
+            ActionRow(window, L.T("Standardgröße wiederherstellen"), L.T("Setzt Größe und Bildschirm des Fensters auf den Ausgangszustand zurück."), L.T("Wiederherstellen"), MenuHelper.Restore, () => ResetSize); // Wiederherstellen E7A7
 
             // ---------- Updates ----------
             var updates = NewCard(L.T("Updates"));

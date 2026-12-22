@@ -254,7 +254,13 @@ FEATURES
   exist are not added twice.
   "Import scripts" converts the previous .bat scripts of all profiles into
   actions once; when saving, the <EventHandlers> entries are removed (the
-  .bat files themselves are kept). Stored in Default.xml:
+  .bat files themselves are kept). As long as old scripts are still in use,
+  an <EventHandler> can set the attribute SuccessExitCodes="0" (several
+  separated by commas, e.g. "0,3010") to define which exit codes count as
+  success. Any other exit code then counts as a failure; when resetting after
+  exit, the step is repeated at the next start. Without the attribute every
+  exit code counts as success, as before.
+  Stored in Default.xml:
     <Actions>
       <OnApplied>
         <Action Type="PowerPlan" Value="8c5e7fda-..." />

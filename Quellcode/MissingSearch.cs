@@ -487,7 +487,7 @@ namespace MonitorDimmer
             ModernButton.SameWidth(cancel, ok); // Knopfpaar 120 × 36, gleich breit
             ok.Click += (s, e) => { Collect(); Finish(true); };
             cancel.Click += (s, e) => Finish(false);
-            _allNew = new ModernButton(L.T("Alle neuen anhaken"), '\uE73A', false, k) { Kind = ButtonKind.Bar };
+            _allNew = new ModernButton(L.T("Alle neuen anhaken"), '\uE8B3', false, k) { Kind = ButtonKind.Bar };
             var allNew = _allNew;
             allNew.Click += (s, e) =>
             {

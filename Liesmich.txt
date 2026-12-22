@@ -7,6 +7,31 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.109          Symbole nach der festen Liste: "Release-Seite" mit Globus,
+                 "Später" mit Uhr, "Wiederherstellen" mit Rückgängig, "Alle
+                 neuen anhaken" mit "Alle auswählen", "Alle fehlenden
+                 entfernen" mit X, "Skripte übernehmen" mit Haken; der
+                 Ordnerknopf neben dem Feld in "Aktion bearbeiten" zeigt den
+                 Tooltip "Durchsuchen …". Aktionen bei schnellen
+                 Profilwechseln: Wird das Profil gewechselt, bevor die
+                 Aktionen des vorigen Profils begonnen haben, entfallen sie
+                 (samt Rücksetzen); begonnene Aktionen werden immer
+                 zurückgesetzt. So stauen sich keine Aktionen für längst
+                 verlassene Profile mehr auf. Beim Beenden wartet Monitor
+                 Dimmer bis zu 30 Sekunden auf das Zurücksetzen und merkt
+                 sich jeden Schritt, bis er nachweislich abgeschlossen ist.
+                 Nicht gelaufene oder fehlgeschlagene Schritte (z. B. ein
+                 Dienst startet nicht) holt der nächste Start nach; nach
+                 drei vergeblichen Versuchen gibt es einen Hinweis. Ein
+                 Skript oder Befehl, der nach 2 Minuten noch läuft, gilt als
+                 offen und wird bis zu seinem Ende beobachtet, aber nie ein
+                 zweites Mal gestartet (Einzelheiten im Protokoll). Alte
+                 Skripte (<EventHandler>) können mit SuccessExitCodes="0"
+                 (oder z. B. "0,3010") festlegen, welche Exitcodes als
+                 Erfolg gelten; ohne das Attribut zählt wie bisher jeder.
+                 Das gilt auch für ein beobachtetes Skript; ist sein
+                 Exitcode nicht mehr ermittelbar, meldet Monitor Dimmer den
+                 Abschluss als unbekannt und wiederholt nichts.
   2.108          Knöpfe einheitlich: "Abbrechen"/"Speichern" und die
                  übrigen Knopfpaare 120 x 36, halbfett, "Speichern" mit
                  Diskette, "Übernehmen" mit Haken; Symbole 16 x 16 genau
@@ -526,7 +551,13 @@ WAS IST NEU
   Schon vorhandene gleiche Aktionen werden nicht doppelt eingetragen.
   "Skripte übernehmen" übersetzt die bisherigen .bat-Skripte aller Profile
   einmalig in Aktionen; beim Speichern werden die <EventHandlers>-Einträge
-  entfernt (die .bat-Dateien bleiben liegen). Gespeichert wird in Default.xml:
+  entfernt (die .bat-Dateien bleiben liegen). Solange alte Skripte noch
+  laufen, kann ein <EventHandler> mit dem Attribut SuccessExitCodes="0"
+  (mehrere mit Komma, z. B. "0,3010") festlegen, welche Exitcodes als Erfolg
+  gelten. Ein anderer Exitcode zählt dann als Fehler; beim Zurücksetzen nach
+  dem Beenden wird der Schritt beim nächsten Start wiederholt. Ohne das
+  Attribut zählt wie bisher jeder Exitcode als Erfolg.
+  Gespeichert wird in Default.xml:
     <Actions>
       <OnApplied>
         <Action Type="PowerPlan" Value="8c5e7fda-..." />

@@ -520,6 +520,8 @@ namespace MonitorDimmer
         public const char Actions = '\uE945';
         public const char Download = '\uE896';
         public const char Link = '\uE71B';
+        public const char Globe = '\uE774';    // Knopf „Release-Seite“/„Im Browser öffnen“ (feste Symbolliste)
+        public const char Restore = '\uE7A7';  // Knopf „Wiederherstellen“/„Standard“ (feste Symbolliste)
         public const char Menu = '\uE700';
         public const char Pin = '\uE718';
         public const char Unpin = '\uE77A';

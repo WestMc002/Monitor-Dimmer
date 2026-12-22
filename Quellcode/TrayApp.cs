@@ -25,6 +25,7 @@ namespace MonitorDimmer
         private AppConfig _config;
         private readonly MonitorManager _monitors;
         private readonly EventRunner _events;
+        private readonly PendingResets _resets; // Zurücksetzen, das nachgeholt werden muss (siehe PendingResets)
         private readonly ForegroundWatcher _watcher;
         private readonly MessageWindow _window;
         private readonly NotifyIcon _tray;
@@ -121,11 +122,13 @@ namespace MonitorDimmer
             _monitors.Smooth = _config.SmoothTransition;
             _monitors.Refresh();
             _events = new EventRunner(_resourcesDir);
+            _resets = new PendingResets(_configPath + ".zuruecksetzen");
 
             _tray = new NotifyIcon();
             _tray.Icon = LoadIcon();
             _tray.ContextMenuStrip = new ContextMenuStrip();
             _sync = System.Threading.SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+            ResumePendingReset(); // vor dem ersten Profilwechsel: beim letzten Beenden nicht (ganz) geklapptes Zurücksetzen
             // Monitor nimmt die Werte nicht an: kommt aus dem DDC-Thread, Hinweis im Infobereich
             _monitors.Problem += text => _sync.Post(_ => { if (!_exiting) ShowBalloon(text, ToolTipIcon.Warning); }, null);
             _tray.ContextMenuStrip.Opening += (s, e) => BuildMenu();
@@ -351,8 +354,7 @@ namespace MonitorDimmer
             var previous = _scriptProfile ?? _config.Undimmed;
             if (previous != target)
             {
-                _events.Run(previous, "OnAfterDimmingProfileUnapplied");
-                _events.Run(target, "OnAfterDimmingProfileApplied");
+                _events.Switch(previous, target); // fasst überholte Wechsel zusammen (begrenzte Warteschlange)
             }
             _scriptProfile = target;
             if (target.IsUndimmed) ForgetGame();
@@ -1682,13 +1684,181 @@ namespace MonitorDimmer
                 }
                 if (_scriptProfile != null && !_scriptProfile.IsUndimmed)
                 {
-                    _events.Run(_scriptProfile, "OnAfterDimmingProfileUnapplied");
-                    _events.Flush(3000);
+                    string name = _scriptProfile.Name;
+                    // Merkdatei vorher: endet das Programm während des Wartens (z. B. Windows fährt herunter), holt der
+                    // nächste Start das Zurücksetzen nach
+                    _resets.Begin(name, EventRunner.UnappliedKeys(_scriptProfile));
+                    bool finished = false;
+                    // noch nicht begonnenes Anwenden entfällt samt Zurücksetzen; sonst wird jeder Schritt verfolgt
+                    var queued = _events.Unapply(_scriptProfile, _resets.Tracker(name), () => finished = true);
+                    if (queued == EventRunner.UnapplyResult.Cancelled) { _resets.DropOpen(name); finished = true; }
+                    bool done = _events.Flush(3000);
+                    if (!done)
+                    {
+                        Log.Warn("Aktionen zum Zurücksetzen von \"{0}\" laufen nach 3 s noch - bis zu 30 s weiter warten", name);
+                        try { _tray.Visible = false; } catch { } // Programm ist für den Nutzer schon beendet
+                        done = _events.Flush(27000);
+                    }
+                    if (done && finished) ReportReset(name, false);
+                    else
+                        Log.Error("Aktionen zum Zurücksetzen von \"{0}\" beim Beenden nicht fertig ({1} Aufträge offen) - sie werden beim nächsten Start nachgeholt",
+                            name, _events.Pending);
                     _scriptProfile = _config.Undimmed;
                 }
             }
             Cleanup();
             base.ExitThreadCore();
+        }
+
+        /// <summary>
+        /// Beim Start: Zurücksetzen vom letzten Beenden, das nicht nachweislich abgeschlossen ist, fortsetzen (siehe
+        /// PendingResets): offene und fehlgeschlagene Schritte ausführen, noch laufende Prozesse beobachten, begonnene
+        /// Schritte ohne Ergebnis nur wiederholen, wenn das sicher ist.
+        /// </summary>
+        private void ResumePendingReset()
+        {
+            foreach (var e in _resets.Snapshot())
+            {
+                string name = e.Profile;
+                var profile = _config.Find(name);
+                if (profile == null || profile.IsUndimmed)
+                {
+                    Log.Warn("Zurücksetzen vom letzten Beenden nicht nachholbar: Profil \"{0}\" gibt es nicht mehr", name);
+                    _resets.Remove(name);
+                    continue;
+                }
+                var run = new List<string>();
+                foreach (var st in e.Steps)
+                {
+                    switch (st.State)
+                    {
+                        case PendingResets.State.Open:
+                        case PendingResets.State.Failed:
+                            run.Add(st.Key);
+                            break;
+                        case PendingResets.State.Running:
+                            WatchResetProcess(name, st);
+                            break;
+                        default: // begonnen, Ende unbekannt
+                            if (st.Pid > 0) WatchResetProcess(name, st); // Prozess war gestartet: nur beobachten
+                            else if (EventRunner.Repeatable(st.Key)) run.Add(st.Key);
+                            else
+                            {
+                                Log.Warn("Zurücksetzen von \"{0}\": Schritt begonnen, Ergebnis unbekannt - wird nicht wiederholt (doppelte Ausführung nicht sicher): {1}",
+                                    name, st.Key.Replace('\t', ' '));
+                                _resets.Done(name, st.Key);
+                            }
+                            break;
+                    }
+                }
+                if (run.Count == 0) continue;
+                Log.Warn("Zurücksetzen von \"{0}\" wird fortgesetzt: {1} Schritte (Versuch {2} von {3})",
+                    name, run.Count, e.Attempts + 1, PendingResets.MaxAttempts);
+                if (!_events.RunUnapplied(profile, run, _resets.Tracker(name), () => ReportReset(name, true))) return;
+            }
+        }
+
+        /// <summary>
+        /// Noch laufenden Prozess eines Rücksetzschritts beobachten und bei seinem Ende auswerten wie ein normal
+        /// beendetes Skript: Mit Exitcode-Regel (SuccessExitCodes) zählt ein anderer Exitcode als Fehlschlag (Wiederholung
+        /// beim nächsten Start); ohne Regel genügt das Ende. Ist der Exitcode nicht mehr ermittelbar (Prozess schon
+        /// beendet, nicht eindeutig oder kein Zugriff), gilt der Abschluss bei einer Regel als unbekannt: Hinweis im
+        /// Protokoll, keine automatische Wiederholung (eine doppelte Ausführung wäre nicht sicher).
+        /// </summary>
+        private void WatchResetProcess(string profile, PendingResets.StepState st)
+        {
+            string key = st.Key;
+            int pid = st.Pid;
+            bool known;
+            var rule = EventRunner.SuccessCodesFor(_config.Find(profile), key, out known);
+            Process p;
+            var check = PendingResets.FindRunning(st, out p);
+            if (check != PendingResets.ProcessCheck.Running)
+            {
+                ResetProcessEnded(profile, key, pid, rule, known, check == PendingResets.ProcessCheck.Ended, null);
+                return;
+            }
+            Log.Info("Zurücksetzen von \"{0}\": Prozess {1} läuft noch - es wird auf sein Ende gewartet", profile, pid);
+            var t = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    using (p)
+                    {
+                        p.WaitForExit();
+                        int? code = null;
+                        try { code = p.ExitCode; }
+                        catch (Exception ex) { Log.Warn("Exitcode von Prozess {0} nicht lesbar: {1}", pid, ex.Message); }
+                        ResetProcessEnded(profile, key, pid, rule, known, true, code);
+                    }
+                }
+                catch (Exception ex) { Log.Warn("Prozess {0} beobachten: {1}", pid, ex.Message); }
+            }) { IsBackground = true, Name = "Zurücksetzen beobachten" };
+            t.Start();
+        }
+
+        /// <summary>Ende eines beobachteten Rücksetzschritts verbuchen (siehe WatchResetProcess).</summary>
+        private void ResetProcessEnded(string profile, string key, int pid, HashSet<int> rule, bool known, bool ended, int? code)
+        {
+            string what = key.Replace('\t', ' ');
+            if (code.HasValue && known && rule != null && !rule.Contains(code.Value))
+            {
+                Log.Warn("Zurücksetzen von \"{0}\": Prozess {1} endete mit Exitcode {2} - laut SuccessExitCodes fehlgeschlagen, wird beim nächsten Start wiederholt: {3}",
+                    profile, pid, code.Value, what);
+                _resets.Fail(profile, key);
+                return;
+            }
+            if (code.HasValue && known)
+            {
+                Log.Info("Zurücksetzen von \"{0}\": Prozess {1} beendet (Exitcode {2}) - Schritt abgeschlossen", profile, pid, code.Value);
+                _resets.Done(profile, key);
+                return;
+            }
+            if (ended && known && rule == null)
+            {
+                // ohne Regel zählt nur das Ende, und das ist sicher
+                Log.Info("Zurücksetzen von \"{0}\": Prozess {1} ist beendet - Schritt abgeschlossen", profile, pid);
+                _resets.Done(profile, key);
+                return;
+            }
+            Log.Warn("Zurücksetzen von \"{0}\": Abschluss unbekannt ({1}) - wird nicht automatisch wiederholt, bitte von Hand prüfen: {2}",
+                profile, !known ? "Schritt im Profil nicht mehr vorhanden" : ended ? "Exitcode nicht mehr ermittelbar" : "Prozess nicht eindeutig", what);
+            _resets.Done(profile, key);
+            _sync.Post(_ =>
+            {
+                if (!_exiting)
+                    ShowBalloon(L.F("Ob das Zurücksetzen von „{0}“ geklappt hat, ist unbekannt. Details im Protokoll.", profile), ToolTipIcon.Warning);
+            }, null);
+        }
+
+        /// <summary>Ergebnis eines Rücksetzauftrags auswerten (Merkdatei, Protokoll, Hinweis, Beobachtung).</summary>
+        private void ReportReset(string name, bool atStart)
+        {
+            var sum = _resets.Finish(name);
+            if (sum.Complete)
+            {
+                Log.Info("Aktionen zum Zurücksetzen von \"{0}\" {1}", name, atStart ? "nachgeholt" : "beim Beenden erledigt");
+                return;
+            }
+            if (sum.Failed.Count > 0)
+                Log.Warn("{0} Schritte beim Zurücksetzen von \"{1}\" fehlgeschlagen - werden beim nächsten Start wiederholt (Versuch {2} von {3})",
+                    sum.Failed.Count, name, sum.Attempts + 1, PendingResets.MaxAttempts);
+            if (sum.GaveUp.Count > 0)
+            {
+                Log.Error("Zurücksetzen von \"{0}\" nach {1} Versuchen aufgegeben, nicht geklappt: {2}",
+                    name, sum.Attempts, string.Join("; ", sum.GaveUp.Select(k => k.Replace('\t', ' '))));
+                if (atStart)
+                    _sync.Post(_ =>
+                    {
+                        if (!_exiting)
+                            ShowBalloon(L.F("Aktionen zum Zurücksetzen von „{0}“ sind mehrmals fehlgeschlagen. Details im Protokoll.", name), ToolTipIcon.Warning);
+                    }, null);
+            }
+            foreach (var st in sum.Running)
+            {
+                Log.Warn("Zurücksetzen von \"{0}\": Prozess {1} läuft noch - Abschluss offen", name, st.Pid);
+                if (atStart && !_exiting) WatchResetProcess(name, st); // beim Beenden prüft der nächste Start
+            }
         }
 
         /// <summary>Notfall-Zurücksetzen nach einem Absturz.</summary>

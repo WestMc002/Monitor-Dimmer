@@ -121,7 +121,7 @@ namespace MonitorDimmer
             var lbl = new Label { Text = L.T("Profil"), ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 10f), Location = new Point(0, S(12)) };
             _profile = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 10f), Location = new Point(S(64), S(8)), Width = S(420) };
             foreach (var p in _profiles) _profile.Items.Add(p);
-            _import = new ModernButton(L.T("Skripte übernehmen"), '', false, k) { Kind = ButtonKind.Row, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _import = new ModernButton(L.T("Skripte übernehmen"), '\uE73E', false, k) { Kind = ButtonKind.Row, Anchor = AnchorStyles.Top | AnchorStyles.Right };
             _import.Click += (s, e) => ImportScripts();
             _scriptHint = new Label { ForeColor = Ui.Muted, AutoSize = true, Font = new Font("Segoe UI", 9f), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             top.Controls.Add(lbl);
@@ -617,7 +617,7 @@ namespace MonitorDimmer
             _browse = new ModernButton("", '', false, k) { Kind = ButtonKind.Row, HeightUnits = 32 }; // Symbolknopf neben dem Feld: quadratisch, so hoch wie das Feld
             _browse.Location = new Point(x + w - _browse.Width, y); // oben und unten bündig mit dem Feld
             _browse.Click += (s, e) => Browse();
-            new ModernToolTip().SetToolTip(_browse, L.T("Datei auswählen"));
+            new ModernToolTip().SetToolTip(_browse, L.T("Durchsuchen …")); // Symbolknopf Durchsuchen (Ordner E838) mit Tooltip
             Controls.Add(_browse);
             _value = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Location = new Point(x + lw, y), Width = w - lw, AutoCompleteMode = AutoCompleteMode.SuggestAppend, AutoCompleteSource = AutoCompleteSource.ListItems, MaxDropDownItems = 20 };
             Controls.Add(_value);

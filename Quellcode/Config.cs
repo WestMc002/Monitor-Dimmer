@@ -27,6 +27,12 @@ namespace MonitorDimmer
         public bool Invisible;
         public string Executable;
         public string Arguments;
+        /// <summary>
+        /// Exitcodes, die als Erfolg gelten (Attribut SuccessExitCodes, z. B. "0" oder "0,3010"; ab 2.109). Leer bzw.
+        /// null: jeder Exitcode gilt als Erfolg, wie bisher. Mit Regel zählt ein anderer Exitcode als fehlgeschlagener
+        /// Schritt (beim Zurücksetzen nach dem Beenden: Wiederholung beim nächsten Start).
+        /// </summary>
+        public HashSet<int> SuccessExitCodes;
     }
 
     internal sealed class ProcessPattern
@@ -292,6 +298,7 @@ namespace MonitorDimmer
                             eh.Invisible = ParseBool(Attr(h, "InvisibleExecutionEnabled"), false);
                             eh.Executable = Text(Child(h, "ExecutableFilePath"));
                             eh.Arguments = Text(Child(h, "CommandLineParameters")) ?? "";
+                            eh.SuccessExitCodes = ParseExitCodes(Attr(h, "SuccessExitCodes"), eh.Executable);
                             if (!string.IsNullOrWhiteSpace(eh.Executable)) p.Handlers.Add(eh);
                         }
                     }
@@ -637,6 +644,21 @@ namespace MonitorDimmer
             long v;
             if (s != null && long.TryParse(s.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) return v;
             return def;
+        }
+
+        /// <summary>„0,3010“ → {0, 3010}; leer → null (jeder Exitcode gilt als Erfolg). Ungültige Teile werden mit Hinweis
+        /// ignoriert; bleibt nichts Gültiges, gilt wieder jeder Exitcode.</summary>
+        private static HashSet<int> ParseExitCodes(string value, string script)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var set = new HashSet<int>();
+            foreach (var part in value.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int n;
+                if (int.TryParse(part.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out n)) set.Add(n);
+                else Log.Warn("SuccessExitCodes von \"{0}\": \"{1}\" ist kein Exitcode - ignoriert", script, part.Trim());
+            }
+            return set.Count > 0 ? set : null;
         }
 
         private static bool ParseBool(string s, bool def)

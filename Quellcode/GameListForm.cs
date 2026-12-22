@@ -171,7 +171,7 @@ namespace MonitorDimmer
             remove.Click += (s, e) => RemoveSelected();
             _moveButton = new ModernButton(L.T("In Profil verschieben"), '\uE8DE', false, k) { Kind = ButtonKind.Bar, MenuArrow = true, Tag = "sel" };
             _moveButton.Click += (s, e) => ShowMoveMenu();
-            var removeMissing = new ModernButton(L.T("Alle fehlenden entfernen"), '\uE894', false, k) { Kind = ButtonKind.Bar };
+            var removeMissing = new ModernButton(L.T("Alle fehlenden entfernen"), '\uE711', false, k) { Kind = ButtonKind.Bar };
             removeMissing.Click += (s, e) => RemoveMissing();
             var open = new ModernButton(L.T("Ordner öffnen"), '\uE838', false, k) { Kind = ButtonKind.Bar, Tag = "sel" };
             open.Click += (s, e) => OpenFolder();
