@@ -1265,13 +1265,7 @@ namespace MonitorDimmer
 
         private static void Open(string path, bool notepadFallback)
         {
-            if (path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { UserStarter.OpenUrl(path); return; }
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch
-            {
-                if (notepadFallback)
-                    try { System.Diagnostics.Process.Start(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe"), "\"" + path + "\""); } catch { } // fester Pfad
-            }
+            UserStarter.OpenPath(path, notepadFallback); // auch mit Adminrechten nur mit normalen Rechten öffnen
         }
     }
 

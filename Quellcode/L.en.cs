@@ -517,6 +517,9 @@ namespace MonitorDimmer
             { "die Einstellungen der Aktionen (Profile, Aktionen oder alte Skripte)", "the action settings (profiles, actions or old scripts)" },
             { "die Datei „{0}“ (neu aufgerufen)", "the file “{0}” (newly called)" },
             { "die Datei „{0}“", "the file “{0}”" },
+            // ab 2.113: Neustart nach dem Update
+            { "Das Update ist installiert.", "The update is installed." },
+            { "Monitor Dimmer konnte nicht neu starten, vielleicht hat Windows-Sicherheit den Start blockiert. Bitte Monitor Dimmer von Hand starten.", "Monitor Dimmer could not restart, Windows Security may have blocked it. Please start Monitor Dimmer manually." },
             // ab 2.111: eigene Dateien geprüft laden
             { "Der Ordner ist umgeleitet oder nicht sicher prüfbar. Mit Administratorrechten wird dort nichts geschrieben: {0}", "The folder is redirected or cannot be checked safely. With administrator rights nothing is written there: {0}" },
             { "„{0}“ ist eine Verknüpfung.", "“{0}” is a link." },

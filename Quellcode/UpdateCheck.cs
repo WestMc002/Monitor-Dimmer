@@ -673,6 +673,7 @@ namespace MonitorDimmer
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
             Var(vars, "ScriptHash", scriptHash);
+            StartTexts(vars);
             // laufende Hintergrundarbeit unmittelbar vor dem Start noch einmal prüfen (danach beendet sich Monitor Dimmer)
             if (BeforeStart != null && !BeforeStart())
             {
@@ -877,6 +878,7 @@ namespace MonitorDimmer
             Var(r, "AttemptId", attemptId);
             r.Append("$LegacyFallback = $").Append(string.IsNullOrEmpty(attempt) ? "true" : "false").Append("\n");
             Var(r, "StartFile", startFile);
+            StartTexts(r);
             Var(r, "ReadyFile", readyFile);
             Var(r, "AckFile", ackFile);
             r.Append("$UserFiles = $").Append(pipe ? "false" : "true").Append("\n");
@@ -1297,6 +1299,7 @@ namespace MonitorDimmer
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
             Var(vars, "ScriptFile", scriptFile);
             Var(vars, "ScriptHash", scriptHash);
+            StartTexts(vars);
             ProcessStartInfo start = PowerShell(vars + RepairLoader);
             if (!elevated)
             {
@@ -1378,6 +1381,13 @@ namespace MonitorDimmer
                 compact.Append(line).Append('\n');
             }
             return compact.ToString();
+        }
+
+        /// <summary>Texte für den Fall, dass sich Monitor Dimmer nach dem Update nicht starten lässt (Start-Program in den Skripten).</summary>
+        static void StartTexts(StringBuilder sb)
+        {
+            Var(sb, "MsgDone", L.T("Das Update ist installiert."));
+            Var(sb, "MsgStart", L.T("Monitor Dimmer konnte nicht neu starten, vielleicht hat Windows-Sicherheit den Start blockiert. Bitte Monitor Dimmer von Hand starten."));
         }
 
         /// <summary>Variable für das Skript als PowerShell-Text in einfachen Anführungszeichen.</summary>
@@ -1569,7 +1579,7 @@ function Read-Small([string]$p) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result([string]$file) {
+function Show-Result([string]$file, [bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -1583,6 +1593,11 @@ function Show-Result([string]$file) {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -1595,15 +1610,27 @@ function Show-Result([string]$file) {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'2.81' } catch { $modern = $false } }
+  $a = @()
   if ($modern) {
-    $a = @('--nach-update')
+    $a += '--nach-update'
     if ($AttemptId) { $a += $AttemptId }
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result $Log
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert) oder gleich wieder beendet, ohne das Ergebnis abzuholen:
+  # selbst melden, sonst waere Monitor Dimmer nach dem Update ohne Hinweis weg. Kein weiterer Startversuch
+  # (Regel vom 23.12.2026, ab 2.113, Vorbild Dock Pilot 1.110)
+  $file = $Log
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $modern) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $file) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
+  }
+  if (-not $modern -or -not $ok) { Show-Result $file (-not $ok) }
 }
 $ErrorActionPreference = 'Stop'
 # geschuetzten Arbeitsordner anlegen: Besitzer Administratoren, schreiben nur SYSTEM und Administratoren, lesen angemeldete Benutzer
@@ -2065,7 +2092,7 @@ function Read-Small([string]$p) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result([string]$file) {
+function Show-Result([string]$file, [bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -2079,6 +2106,11 @@ function Show-Result([string]$file) {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -2091,15 +2123,27 @@ function Show-Result([string]$file) {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'2.81' } catch { $modern = $false } }
+  $a = @()
   if ($modern) {
-    $a = @('--nach-update')
+    $a += '--nach-update'
     if ($AttemptId) { $a += $AttemptId }
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result $Log
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert) oder gleich wieder beendet, ohne das Ergebnis abzuholen:
+  # selbst melden, sonst waere Monitor Dimmer nach dem Update ohne Hinweis weg. Kein weiterer Startversuch
+  # (Regel vom 23.12.2026, ab 2.113, Vorbild Dock Pilot 1.110)
+  $file = $Log
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $modern) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $file) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
+  }
+  if (-not $modern -or -not $ok) { Show-Result $file (-not $ok) }
 }
 # Ergebnis im geschuetzten Arbeitsordner je Versuch, als Letztes atomar veroeffentlichen (erst .teil, dann umbenennen).
 # Eine Reparatur nutzt den Arbeitsordner eines frueheren Versuchs: Der Name mit Versuchskennung haelt die Ergebnisse auseinander.
@@ -2417,7 +2461,7 @@ function Read-Small([string]$p) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result([string]$file) {
+function Show-Result([string]$file, [bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -2431,6 +2475,11 @@ function Show-Result([string]$file) {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -2443,15 +2492,27 @@ function Show-Result([string]$file) {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'2.81' } catch { $modern = $false } }
+  $a = @()
   if ($modern) {
-    $a = @('--nach-update')
+    $a += '--nach-update'
     if ($AttemptId) { $a += $AttemptId }
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result $(if ($UserFiles) { $Log } else { $workLog })
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert) oder gleich wieder beendet, ohne das Ergebnis abzuholen:
+  # selbst melden, sonst waere Monitor Dimmer nach dem Update ohne Hinweis weg. Kein weiterer Startversuch
+  # (Regel vom 23.12.2026, ab 2.113, Vorbild Dock Pilot 1.110)
+  $file = $(if ($UserFiles) { $Log } else { $workLog })
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $modern) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $file) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
+  }
+  if (-not $modern -or -not $ok) { Show-Result $file (-not $ok) }
 }
 # Ergebnis festhalten: ohne Adminrechte in der Datei je Versuch im Temp-Ordner; mit Adminrechten ($UserFiles = $false)
 # nichts im Temp-Ordner des Benutzers schreiben, sondern nur im geschuetzten Arbeitsordner

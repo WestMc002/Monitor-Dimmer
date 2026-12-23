@@ -1152,6 +1152,33 @@ namespace MonitorDimmer
             catch (Exception ex) { Log.Warn("Seite konnte nicht geöffnet werden: {0}", ex.Message); }
         }
 
+        /// <summary>
+        /// Datei, Ordner oder Internetseite mit dem Standardprogramm öffnen. Läuft Monitor Dimmer mit Adminrechten, übernimmt das
+        /// die Windows-Oberfläche: Das geöffnete Programm bekommt nur deren normale Rechte (Regel vom 23.12.2026, ab 2.113).
+        /// </summary>
+        public static void OpenPath(string path, bool notepadFallback)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            if (path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { OpenUrl(path); return; }
+            try
+            {
+                if (Autostart.IsElevated)
+                {
+                    if (ShellStart(path, "", Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return;
+                    // Oberfläche nicht ansprechbar: explorer.exe über den festen Pfad, wie in den anderen Programmen
+                    using (Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + path + "\"")) { }
+                    return;
+                }
+                try { using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })) { } }
+                catch (Exception)
+                {
+                    if (!notepadFallback) throw;
+                    using (Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe"), "\"" + path + "\"")) { } // fester Pfad
+                }
+            }
+            catch (Exception ex) { Log.Warn("Konnte nicht geöffnet werden: {0} - {1}", path, ex.Message); }
+        }
+
         /// <summary>false = nicht möglich (z. B. ohne Adminrechte) - dann normal starten.</summary>
         public static bool Start(string path, string args, string workDir)
         {

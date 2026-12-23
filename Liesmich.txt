@@ -7,6 +7,11 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.113          Lässt sich Monitor Dimmer nach einem Update nicht starten,
+                 erscheint jetzt eine Meldung. Mit Administratorrechten öffnen
+                 sich Ordner, Anleitung, Protokoll und Konfiguration nur mit
+                 normalen Rechten. Eigene Dateien: Mit Administratorrechten
+                 wird jeder Teil des Ordnerpfads vor dem Zugriff geprüft.
   2.112          Keine Änderungen am Programm. Diese Version dient dazu, das
                  Update mit den neuen Skripten aus 2.111 zu prüfen.
   2.111          Eigene Dateien sicherer: Einstellungen, Sicherungen und
@@ -754,7 +759,8 @@ aber unter %LOCALAPPDATA% und lässt sich von jedem Programm ändern. Deshalb:
   Aktionsart und Ziel).
 - "Beendete wieder starten" startet mit Adminrechten nur Dienste, die eine
   bestätigte Aktion "Dienst beenden" des Profils nennt.
-- Programme und Internetseiten öffnet Monitor Dimmer immer ohne Adminrechte.
+- Programme und Internetseiten öffnet Monitor Dimmer immer ohne Adminrechte,
+  ebenso Ordner, Anleitung, Protokoll und Konfiguration.
 - Die Autostart-Aufgabe startet "Monitor Dimmer.exe" nur aus einem
   geschützten Ordner, z. B. "C:\Program Files\Monitor Dimmer". Liegt sie
   woanders, erscheint beim Start ein Hinweis.
