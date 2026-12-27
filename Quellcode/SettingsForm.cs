@@ -42,9 +42,9 @@ namespace MonitorDimmer
         private readonly ModernButton _language, _rowHeight;
         private int _rowUnits;
         private readonly ModernCheck _autostart, _smooth, _check, _auto;
-        private readonly bool _autostartWas;
+        private bool _autostartWas;
         private string _selected;
-        private readonly string _initial;
+        private string _initial;
         private bool _arranging;
 
         // Aktionen (sofort, ohne Speichern)
@@ -142,6 +142,29 @@ namespace MonitorDimmer
             _body.HandleCreated += (s, e) => { Arrange(); _body.PerformLayout(); };
             _body.Resize += (s, e) => Arrange();
             Theme.Apply(this);
+        }
+
+        /// <summary>
+        /// Gespeicherten Stand auf der offenen Seite zeigen (nach „Speichern“ bzw. „Abbrechen“, ab 2.114): nur die Werte setzen,
+        /// die Seite wird nicht neu aufgebaut. Es zeichnen sich nur die Bedienelemente neu, die sich ändern.
+        /// </summary>
+        public void Reload(SettingsValues values)
+        {
+            _selected = L.ParseSetting(values.Language);
+            _rowUnits = values.RowUnits == 24 || values.RowUnits == 40 || values.RowUnits == 48 ? values.RowUnits : 44;
+            string language = LanguageName(_selected), row = RowName(_rowUnits);
+            if (_language.Text != language || _rowHeight.Text != row)
+            {
+                _language.Text = language;
+                _rowHeight.Text = row;
+                Arrange(); // Breite der Auswahlfelder kann sich ändern
+            }
+            _autostart.Checked = values.Autostart;
+            _autostartWas = values.Autostart;
+            _smooth.Checked = values.Smooth;
+            _check.Checked = values.UpdateCheck; // schaltet „Automatisch aktualisieren“ mit frei bzw. aus
+            _auto.Checked = values.UpdateCheck && values.UpdateAutoInstall;
+            _initial = State();
         }
 
         private int S(float v) { return (int)Math.Round(v * k); }

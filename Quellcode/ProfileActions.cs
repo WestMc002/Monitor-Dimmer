@@ -108,7 +108,7 @@ namespace MonitorDimmer
         /// Ist die Meldung von Execute ein Fehlschlag, bei dem eine Wiederholung helfen kann? Fehler beginnen mit
         /// „Fehler“, „Beendete wieder starten“ meldet Teilfehler als „… gestartet, n Fehler (…)“. Nicht als Fehlschlag
         /// zählen: „übersprungen: …“ (Schutzprüfung, eine Wiederholung ändert nichts), „nicht vorhanden“, „läuft bereits“
-        /// und der Exitcode eigener Befehle (keine feste Bedeutung).
+        /// „Start unklar …“ (Wartezeit abgelaufen, ein zweiter Start liefe doppelt) und der Exitcode eigener Befehle (keine feste Bedeutung).
         /// </summary>
         public static bool Failed(string result)
         {
@@ -220,8 +220,11 @@ namespace MonitorDimmer
             if (ProcessTargets.IsRunning(path)) return "läuft bereits";
             // Der Monitor Dimmer läuft mit Adminrechten - Programme aber normal (wie aus dem Startmenü) starten. Mit
             // Adminrechten nie erhöht starten: Pfad und Argumente kommen aus Dateien, die jedes Programm ändern kann.
-            if (UserStarter.Start(path, args, Path.GetDirectoryName(path))) return "gestartet";
-            if (Autostart.IsElevated) return "Fehler: Start ohne Adminrechte nicht möglich";
+            var outcome = UserStarter.Start(path, args, Path.GetDirectoryName(path));
+            if (outcome == UserStarter.StartOutcome.Started) return "gestartet";
+            // nur die Wartezeit ist abgelaufen: kein Fehler, sonst würde der Schritt wiederholt und das Programm liefe doppelt
+            if (outcome == UserStarter.StartOutcome.Unclear) return "Start unklar - Windows hat noch nicht geantwortet";
+            if (outcome != null) return "Fehler: Start ohne Adminrechte nicht möglich";
             // die EXE direkt starten; die Shell nur, wenn Windows Adminrechte verlangt (ERROR_ELEVATION_REQUIRED, 740)
             try
             {
@@ -1132,71 +1135,112 @@ namespace MonitorDimmer
         [DllImport("advapi32.dll", SetLastError = true)]
         private static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
 
-        /// <summary>
-        /// Internetseite im Standardbrowser öffnen. Läuft Monitor Dimmer mit Adminrechten, startet der Browser trotzdem mit
-        /// normalen Rechten (über die Windows-Oberfläche).
-        /// </summary>
+        [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+        /// <summary>Ausgang eines Starts über die Windows-Oberfläche. Unclear: Nur die Wartezeit ist abgelaufen, das Ziel kann sich
+        /// noch öffnen – kein Fehler und nie ein Grund, noch einmal zu starten.</summary>
+        internal enum StartOutcome { Started, Unclear, Refused }
+
+        /// <summary>Internetseite im Standardbrowser öffnen; mit Adminrechten wie OpenPath nur mit normalen Rechten.</summary>
         public static void OpenUrl(string url)
         {
             if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
-            try
-            {
-                if (Autostart.IsElevated)
-                {
-                    if (!ShellStart(url, "", Environment.GetFolderPath(Environment.SpecialFolder.Windows)))
-                        Log.Warn("Seite konnte nicht ohne Adminrechte geöffnet werden: {0}", url);
-                    return;
-                }
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            }
+            if (Autostart.IsElevated) { OpenElevated(url, "", url); return; }
+            try { using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { } }
             catch (Exception ex) { Log.Warn("Seite konnte nicht geöffnet werden: {0}", ex.Message); }
         }
 
         /// <summary>
         /// Datei, Ordner oder Internetseite mit dem Standardprogramm öffnen. Läuft Monitor Dimmer mit Adminrechten, übernimmt das
-        /// die Windows-Oberfläche: Das geöffnete Programm bekommt nur deren normale Rechte (Regel vom 23.12.2026, ab 2.113).
+        /// die Windows-Oberfläche: Editor, Explorer oder Browser bekommen nur deren normale Rechte. Geht dieser Weg nicht, wird
+        /// nichts geöffnet und der Grund gemeldet (Regel vom 26.12.2026, ab 2.114, Vorlage WindowGrid 1.120, Updater.OpenNormal;
+        /// in 2.113 ersatzweise explorer.exe mit Adminrechten). folder gibt der Aufrufer vor: Mit Adminrechten wird das Ziel nicht
+        /// abgefragt. Eine Datei ohne Standardprogramm öffnet ohne Adminrechte der Editor.
         /// </summary>
-        public static void OpenPath(string path, bool notepadFallback)
+        public static void OpenPath(string path, bool folder)
         {
             if (string.IsNullOrEmpty(path)) return;
             if (path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) { OpenUrl(path); return; }
+            if (Autostart.IsElevated)
+            {
+                // Ordner mit \ am Ende: sonst könnte Windows eine gleichnamige EXE daneben starten
+                string file = path;
+                if (folder && !file.EndsWith("\\", StringComparison.Ordinal)) file += "\\";
+                OpenElevated(file, "", path);
+                return;
+            }
             try
             {
-                if (Autostart.IsElevated)
-                {
-                    if (ShellStart(path, "", Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return;
-                    // Oberfläche nicht ansprechbar: explorer.exe über den festen Pfad, wie in den anderen Programmen
-                    using (Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + path + "\"")) { }
-                    return;
-                }
                 try { using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })) { } }
                 catch (Exception)
                 {
-                    if (!notepadFallback) throw;
+                    if (folder) throw;
                     using (Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe"), "\"" + path + "\"")) { } // fester Pfad
                 }
             }
             catch (Exception ex) { Log.Warn("Konnte nicht geöffnet werden: {0} - {1}", path, ex.Message); }
         }
 
-        /// <summary>false = nicht möglich (z. B. ohne Adminrechte) - dann normal starten.</summary>
-        public static bool Start(string path, string args, string workDir)
+        /// <summary>Datei im Explorer markiert zeigen; mit Adminrechten ebenfalls nur über die Windows-Oberfläche.</summary>
+        public static void ShowInFolder(string path)
         {
-            if (!Autostart.IsElevated) return false;
-            return ShellStart(path, args, workDir);
+            // fester Pfad, nie über den Suchpfad
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            string args = "/select,\"" + path + "\"";
+            if (Autostart.IsElevated) { OpenElevated(explorer, args, path); return; }
+            try { using (Process.Start(explorer, args)) { } }
+            catch (Exception ex) { Log.Warn("Konnte nicht geöffnet werden: {0} - {1}", path, ex.Message); }
         }
 
-        /// <summary>Über die Windows-Oberfläche starten; false = nicht möglich (Oberfläche erhöht, anderes Konto, Fehler).</summary>
-        private static bool ShellStart(string file, string args, string dir)
+        /// <summary>Mit Adminrechten: über die Windows-Oberfläche öffnen, sonst melden (target = Anzeige). Ohne Ersatzweg.</summary>
+        private static void OpenElevated(string file, string args, string target)
         {
-            bool otherUser;
-            if (!ShellIsNormal(out otherUser))
+            string reason;
+            switch (ShellStart(file, args, Environment.GetFolderPath(Environment.SpecialFolder.Windows), out reason))
             {
-                Log.Warn(otherUser
-                    ? "Start ohne Adminrechte nicht möglich: die Windows-Oberfläche gehört einem anderen Benutzerkonto - {0}"
-                    : "Start ohne Adminrechte nicht möglich: die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten - {0}", file);
-                return false;
+                case StartOutcome.Started: return;
+                case StartOutcome.Unclear:
+                    MessageBox.Show(L.F("Windows hat noch nicht geantwortet. Vielleicht öffnet sich Folgendes noch:\n{0}\n\nBitte kurz warten, bevor es erneut versucht wird.", target),
+                        "Monitor Dimmer", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
+                    return;
             }
+            MessageBox.Show(L.F("Monitor Dimmer läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder Monitor Dimmer normal starten.", target, reason),
+                "Monitor Dimmer", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
+        }
+
+        /// <summary>
+        /// Programm mit den Rechten der Windows-Oberfläche starten. null = nicht zuständig (Monitor Dimmer läuft ohne Adminrechte,
+        /// dann normal starten), sonst der Ausgang.
+        /// </summary>
+        public static StartOutcome? Start(string path, string args, string workDir)
+        {
+            if (!Autostart.IsElevated) return null;
+            string reason;
+            return ShellStart(path, args, workDir, out reason);
+        }
+
+        /// <summary>
+        /// Über die Windows-Oberfläche starten, nur auf dem geprüften Weg: Der Explorer muss nachweislich mit normalen Rechten im
+        /// eigenen Konto laufen. Ein Explorer mit Adminrechten zählt nur, wenn das System keine normalen Rechte kennt.
+        /// reason = anzeigbarer Grund bei Refused.
+        /// </summary>
+        private static StartOutcome ShellStart(string file, string args, string dir, out string reason)
+        {
+            reason = null;
+            ShellState shell = ReadShell();
+            // Elevated gibt es nur bei nachgewiesen gleichem Konto
+            if (shell != ShellState.Normal && !(shell == ShellState.Elevated && NoUnelevatedRights()))
+            {
+                bool otherUser = shell == ShellState.OtherUser;
+                Log.Warn(otherUser
+                    ? "Nicht geöffnet bzw. gestartet: die Windows-Oberfläche gehört einem anderen Benutzerkonto - {0}"
+                    : "Nicht geöffnet bzw. gestartet: die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten - {0}", file);
+                reason = otherUser
+                    ? L.T("Monitor Dimmer läuft unter einem anderen Benutzerkonto als die Windows-Oberfläche.")
+                    : L.T("Die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.");
+                return StartOutcome.Refused;
+            }
+            AllowSetForegroundWindow(-1); // das neue Fenster darf nach vorne
             Exception error = null;
             // Die Shell-Objekte brauchen einen STA-Thread; Aktionen laufen auch in Hintergrund-Threads
             var thread = new Thread(() =>
@@ -1207,13 +1251,45 @@ namespace MonitorDimmer
             thread.IsBackground = true;
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            if (!thread.Join(15000)) error = new System.TimeoutException("Die Windows-Oberfläche hat nicht geantwortet.");
+            if (!thread.Join(15000))
+            {
+                Log.Warn("Ausgang unklar, die Windows-Oberfläche hat noch nicht geantwortet (kein zweiter Versuch) - {0}", file);
+                return StartOutcome.Unclear;
+            }
             if (error != null)
             {
-                Log.Warn("Start ohne Adminrechte nicht möglich ({0}) - {1}", error.Message, file);
-                return false;
+                reason = error.GetBaseException().Message;
+                Log.Warn("Nicht geöffnet bzw. gestartet ({0}) - {1}", reason, file);
+                return StartOutcome.Refused;
             }
-            return true;
+            return StartOutcome.Started;
+        }
+
+        /// <summary>
+        /// Gibt es auf diesem System nachweislich keine normalen Rechte für das eigene Konto (Benutzerkontensteuerung aus oder
+        /// eingebautes Konto „Administrator“ ohne Filter, z. B. Windows Server)? Im Zweifel false. Aus WindowGrid 1.120.
+        /// </summary>
+        private static bool NoUnelevatedRights()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+                {
+                    if (key == null) return false;
+                    object lua = key.GetValue("EnableLUA");
+                    if (!(lua is int)) return false;   // unklar
+                    if ((int)lua == 0) return true;    // Benutzerkontensteuerung aus
+                    using (var id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                    {
+                        var sid = id.User;
+                        // eingebautes Konto „Administrator“: Konto-SID (S-1-5-21-…) mit RID 500
+                        if (sid == null || !sid.IsAccountSid() || !sid.Value.EndsWith("-500", StringComparison.Ordinal)) return false;
+                        object filter = key.GetValue("FilterAdministratorToken");
+                        return filter == null || (filter is int && (int)filter == 0); // Standard: kein Filter
+                    }
+                }
+            }
+            catch { return false; }
         }
 
         /// <summary>
@@ -1300,48 +1376,56 @@ namespace MonitorDimmer
             void GetItemObject(uint uItem, ref Guid riid, [MarshalAs(UnmanagedType.IDispatch)] out object ppv);
         }
 
-        /// <summary>
-        /// Läuft die Windows-Oberfläche (Explorer) mit normalen Rechten im eigenen Benutzerkonto? Das Token wird nur gelesen
-        /// (TOKEN_QUERY: Erhöhung und Benutzer-SID), nicht kopiert oder verwendet. otherUser = true, wenn sie zu einem anderen
-        /// Benutzerkonto gehört; eine nicht lesbare SID gilt ebenso als anderes Konto. Im Zweifel false.
-        /// </summary>
-        private static bool ShellIsNormal(out bool otherUser)
+        private enum ShellState
         {
-            otherUser = false;
+            /// <summary>Keine Oberfläche oder etwas nicht lesbar: nie öffnen.</summary>
+            Unknown,
+            /// <summary>Gehört zu einem anderen Benutzerkonto: nie öffnen, auch nicht auf Systemen ohne normale Rechte.</summary>
+            OtherUser,
+            /// <summary>Eigenes Konto, normale Rechte.</summary>
+            Normal,
+            /// <summary>Eigenes Konto, Administratorrechte.</summary>
+            Elevated
+        }
+
+        /// <summary>
+        /// Zu welchem Konto gehört die Windows-Oberfläche (Explorer), und mit welchen Rechten läuft sie? Zuerst das Konto, dann
+        /// die Rechte: Normal und Elevated gibt es nur bei nachgewiesen gleichem Konto. Das Token wird nur gelesen
+        /// (TOKEN_QUERY: Benutzer-SID und Erhöhung), nicht kopiert oder verwendet.
+        /// </summary>
+        private static ShellState ReadShell()
+        {
             IntPtr proc = IntPtr.Zero, token = IntPtr.Zero, buffer = IntPtr.Zero;
             try
             {
                 IntPtr shell = GetShellWindow();
-                if (shell == IntPtr.Zero) return false;
+                if (shell == IntPtr.Zero) return ShellState.Unknown;
                 uint pid;
                 GetWindowThreadProcessId(shell, out pid);
-                if (pid == 0) return false;
+                if (pid == 0) return ShellState.Unknown;
                 proc = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
-                if (proc == IntPtr.Zero) return false;
-                if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return false; } // TOKEN_QUERY
-                int elevated, len;
-                if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return false; // TokenElevation
-                // Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen
-                bool same = false;
-                try
+                if (proc == IntPtr.Zero) return ShellState.Unknown;
+                if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return ShellState.Unknown; } // TOKEN_QUERY
+
+                // 1. Konto: Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen
+                int len;
+                GetTokenInformation(token, 1, IntPtr.Zero, 0, out len);
+                if (len <= 0 || len >= 4096) return ShellState.Unknown;
+                buffer = Marshal.AllocHGlobal(len);
+                if (!GetTokenInformation(token, 1, buffer, len, out len)) return ShellState.Unknown;
+                System.Security.Principal.SecurityIdentifier shellSid = new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(buffer));
+                using (System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent())
                 {
-                    GetTokenInformation(token, 1, IntPtr.Zero, 0, out len);
-                    if (len > 0 && len < 4096)
-                    {
-                        buffer = Marshal.AllocHGlobal(len);
-                        if (GetTokenInformation(token, 1, buffer, len, out len))
-                        {
-                            var shellSid = new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(buffer));
-                            using (var me = System.Security.Principal.WindowsIdentity.GetCurrent())
-                                same = me.User != null && shellSid.Equals(me.User);
-                        }
-                    }
+                    if (me.User == null) return ShellState.Unknown;
+                    if (!shellSid.Equals(me.User)) return ShellState.OtherUser;
                 }
-                catch { same = false; }
-                if (!same) { otherUser = true; return false; }
-                return true;
+
+                // 2. Rechte (TokenElevation)
+                int elevated;
+                if (!GetTokenInformation(token, 20, out elevated, 4, out len)) return ShellState.Unknown;
+                return elevated == 0 ? ShellState.Normal : ShellState.Elevated;
             }
-            catch { return false; }
+            catch { return ShellState.Unknown; }
             finally
             {
                 if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);

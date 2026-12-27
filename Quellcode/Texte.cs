@@ -35,6 +35,7 @@ namespace MonitorDimmer
             "Fehler: läuft noch ({0})",
             "läuft bereits",
             "Fehler: Start ohne Adminrechte nicht möglich",
+            "Start unklar - Windows hat noch nicht geantwortet",
             "kein vollständiger Pfad",
             "nur .exe-Dateien werden gestartet",
             "Programme auf Netzwerkpfaden werden nicht gestartet",

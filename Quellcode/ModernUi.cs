@@ -1015,13 +1015,13 @@ namespace MonitorDimmer
 
             // ---------- Knöpfe ----------
             var manual = new ModernButton(L.T("Anleitung"), MenuHelper.Document, false, k);
-            manual.Click += (s, e) => Open(L.ManualPath(Application.StartupPath), true);
+            manual.Click += (s, e) => Open(L.ManualPath(Application.StartupPath), folder: false);
             var backups = new ModernButton(L.T("Sicherungen"), MenuHelper.Folder, false, k);
             backups.Click += (s, e) =>
             {
                 string dir = Path.Combine(AppData.Configurations, "Sicherungen");
                 try { SafeFile.CreateFolder(dir); } catch { }
-                Open(dir, false);
+                Open(dir, folder: true);
             };
             var close = new ModernButton(L.T("Schließen"), '\0', true, k) { DialogResult = DialogResult.Cancel };
             int gap = S(10);
@@ -1263,9 +1263,9 @@ namespace MonitorDimmer
             t.Controls.Add(v, 1, row);
         }
 
-        private static void Open(string path, bool notepadFallback)
+        private static void Open(string path, bool folder)
         {
-            UserStarter.OpenPath(path, notepadFallback); // auch mit Adminrechten nur mit normalen Rechten öffnen
+            UserStarter.OpenPath(path, folder); // auch mit Adminrechten nur mit normalen Rechten öffnen
         }
     }
 

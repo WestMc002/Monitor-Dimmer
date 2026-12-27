@@ -789,10 +789,11 @@ namespace MonitorDimmer
         {
             var size = _cb.ClientSize;
             if (size.Width <= 0 || size.Height <= 0) return;
-            using (var bmp = new Bitmap(size.Width, size.Height))
+            // Puffer passend zum Bildschirm statt Bitmap: In ein Bitmap zeichnet Windows die Schrift ungeglättet (ab 2.114)
+            using (var buffer = BufferedGraphicsManager.Current.Allocate(target, new Rectangle(Point.Empty, size)))
             {
-                using (var g = Graphics.FromImage(bmp)) Draw(g, true);
-                target.DrawImageUnscaled(bmp, 0, 0);
+                Draw(buffer.Graphics, true);
+                buffer.Render(target);
             }
         }
 

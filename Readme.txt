@@ -428,7 +428,8 @@ however, is under %LOCALAPPDATA% and can be changed by any program. Therefore:
 - With administrator rights, "Restart stopped ones" only starts services
   named by a confirmed "Stop service" action of the profile.
 - Monitor Dimmer always opens programs and web pages without administrator
-  rights, and also folders, the manual, the log and the configuration.
+  rights, and also folders, the manual, the log and the configuration. If
+  that is not possible, nothing is opened and the reason is shown.
 - The autostart task only starts "Monitor Dimmer.exe" from a protected
   folder, e.g. "C:\Program Files\Monitor Dimmer". If it is somewhere else, a
   notification appears at start.

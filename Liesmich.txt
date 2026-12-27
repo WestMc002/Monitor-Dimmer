@@ -7,6 +7,19 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.114          Kein Flackern mehr beim Speichern und Abbrechen: Die Seite
+                 "Allgemein" bleibt stehen, die anderen Seiten bleiben
+                 sichtbar, bis sie neu aufgebaut sind. Ebenso beim Wechsel
+                 zwischen den Seiten.
+                 Mit Administratorrechten öffnen sich Dateien, Ordner und
+                 Internetseiten nur noch mit normalen Rechten, auch "Ordner
+                 öffnen" in der Spieleliste. Geht das nicht, öffnet Monitor
+                 Dimmer nichts und nennt den Grund. Antwortet Windows beim
+                 Start eines Programms nicht rechtzeitig, gilt das nicht mehr
+                 als Fehler (kein doppelter Start). Schrift in den
+                 Auswahlfeldern (z. B. "Profil") geglättet. Eigene Dateien:
+                 SUBST-Laufwerke werden mit Administratorrechten abgelehnt,
+                 bevor dort ein Ordner angelegt wird.
   2.113          Lässt sich Monitor Dimmer nach einem Update nicht starten,
                  erscheint jetzt eine Meldung. Mit Administratorrechten öffnen
                  sich Ordner, Anleitung, Protokoll und Konfiguration nur mit
@@ -760,7 +773,8 @@ aber unter %LOCALAPPDATA% und lässt sich von jedem Programm ändern. Deshalb:
 - "Beendete wieder starten" startet mit Adminrechten nur Dienste, die eine
   bestätigte Aktion "Dienst beenden" des Profils nennt.
 - Programme und Internetseiten öffnet Monitor Dimmer immer ohne Adminrechte,
-  ebenso Ordner, Anleitung, Protokoll und Konfiguration.
+  ebenso Ordner, Anleitung, Protokoll und Konfiguration. Geht das nicht,
+  wird nichts geöffnet und der Grund gemeldet.
 - Die Autostart-Aufgabe startet "Monitor Dimmer.exe" nur aus einem
   geschützten Ordner, z. B. "C:\Program Files\Monitor Dimmer". Liegt sie
   woanders, erscheint beim Start ein Hinweis.

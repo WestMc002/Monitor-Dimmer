@@ -319,6 +319,7 @@ namespace MonitorDimmer
             { "Fehler: läuft noch ({0})", "Error: still running ({0})" },
             { "läuft bereits", "already running" },
             { "Fehler: Start ohne Adminrechte nicht möglich", "Error: cannot start without administrator rights" },
+            { "Start unklar - Windows hat noch nicht geantwortet", "start unclear - Windows has not responded yet" },
             { "kein vollständiger Pfad", "not a full path" },
             { "nur .exe-Dateien werden gestartet", "only .exe files are started" },
             { "Programme auf Netzwerkpfaden werden nicht gestartet", "programs on network paths are not started" },
@@ -517,6 +518,11 @@ namespace MonitorDimmer
             { "die Einstellungen der Aktionen (Profile, Aktionen oder alte Skripte)", "the action settings (profiles, actions or old scripts)" },
             { "die Datei „{0}“ (neu aufgerufen)", "the file “{0}” (newly called)" },
             { "die Datei „{0}“", "the file “{0}”" },
+            // ab 2.114: als Administrator nur mit normalen Rechten öffnen
+            { "Windows hat noch nicht geantwortet. Vielleicht öffnet sich Folgendes noch:\n{0}\n\nBitte kurz warten, bevor es erneut versucht wird.", "Windows has not responded yet. The following may still open:\n{0}\n\nPlease wait a moment before trying again." },
+            { "Monitor Dimmer läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder Monitor Dimmer normal starten.", "Monitor Dimmer is running with administrator rights and did not open the following:\n{0}\n\nReason: {1}\n\nPlease open it yourself or start Monitor Dimmer normally." },
+            { "Monitor Dimmer läuft unter einem anderen Benutzerkonto als die Windows-Oberfläche.", "Monitor Dimmer is running under a different user account than the Windows shell." },
+            { "Die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.", "The Windows shell is not verifiably running with normal rights." },
             // ab 2.113: Neustart nach dem Update
             { "Das Update ist installiert.", "The update is installed." },
             { "Monitor Dimmer konnte nicht neu starten, vielleicht hat Windows-Sicherheit den Start blockiert. Bitte Monitor Dimmer von Hand starten.", "Monitor Dimmer could not restart, Windows Security may have blocked it. Please start Monitor Dimmer manually." },

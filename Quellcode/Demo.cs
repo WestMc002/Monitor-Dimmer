@@ -39,7 +39,8 @@ namespace MonitorDimmer
 
         public static bool RunScreenshots(string outDir)
         {
-            string temp = Path.Combine(Path.GetTempPath(), "Monitor Dimmer Screenshots");
+            // je Lauf ein eigener Ordner mit einmaligem Namen: löscht nichts Fremdes und stört keinen zweiten Lauf (ab 2.114)
+            string temp = Path.Combine(Path.GetTempPath(), "MonitorDimmer-Demo-" + Guid.NewGuid().ToString("N"));
             try
             {
                 Active = true;

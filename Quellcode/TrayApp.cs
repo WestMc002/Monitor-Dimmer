@@ -1086,21 +1086,28 @@ namespace MonitorDimmer
             _pageGeneral = new PageDef
             {
                 Text = L.T("Allgemein"), Glyph = MenuHelper.Settings,
-                Create = () => new SettingsForm(new SettingsValues
-                {
-                    Language = L.ParseSetting(_config.Language),
-                    Autostart = Demo.Active || Autostart.IsEnabled(),
-                    Smooth = _config.SmoothTransition,
-                    RowUnits = BufferedListView.UserRowUnits,
-                    UpdateCheck = Updater.Auto,
-                    UpdateAutoInstall = Updater.AutoInstall
-                }, icon())
+                Create = () => new SettingsForm(GeneralValues(), icon())
                 {
                     OpenBackups = OpenBackups,
-                    OpenDataFolder = () => OpenFile(_dataDir, false),
+                    OpenDataFolder = () => OpenFile(_dataDir, folder: true),
                     ResetSize = () => { if (_main != null && !_main.IsDisposed) _main.ResetSize(); }
                 },
-                Save = f => SaveGeneral((SettingsForm)f)
+                Save = f => SaveGeneral((SettingsForm)f),
+                Reload = f => ((SettingsForm)f).Reload(GeneralValues())
+            };
+        }
+
+        /// <summary>Gespeicherter Stand für die Seite „Allgemein“.</summary>
+        private SettingsValues GeneralValues()
+        {
+            return new SettingsValues
+            {
+                Language = L.ParseSetting(_config.Language),
+                Autostart = Demo.Active || Autostart.IsEnabled(),
+                Smooth = _config.SmoothTransition,
+                RowUnits = BufferedListView.UserRowUnits,
+                UpdateCheck = Updater.Auto,
+                UpdateAutoInstall = Updater.AutoInstall
             };
         }
 
@@ -1149,14 +1156,14 @@ namespace MonitorDimmer
             var mb = new ModernMenuBuilder(anchor);
             var menu = mb.CreateMenu();
             menu.Items.Add(mb.Item(L.T("Info über Monitor Dimmer"), MenuHelper.Info, ShowInfo));
-            menu.Items.Add(mb.Item(L.T("Anleitung"), MenuHelper.Document, () => OpenFile(L.ManualPath(_baseDir), true)));
-            menu.Items.Add(mb.Item(L.T("Protokoll öffnen"), MenuHelper.Log, () => OpenFile(Log.FilePath, true)));
+            menu.Items.Add(mb.Item(L.T("Anleitung"), MenuHelper.Document, () => OpenFile(L.ManualPath(_baseDir), folder: false)));
+            menu.Items.Add(mb.Item(L.T("Protokoll öffnen"), MenuHelper.Log, () => OpenFile(Log.FilePath, folder: false)));
             menu.Items.Add(mb.Item(L.T("Sicherungen öffnen"), MenuHelper.History, OpenBackups));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(mb.Item(L.T("Konfiguration bearbeiten"), MenuHelper.Document, () => OpenFile(_configPath, true)));
+            menu.Items.Add(mb.Item(L.T("Konfiguration bearbeiten"), MenuHelper.Document, () => OpenFile(_configPath, folder: false)));
             menu.Items.Add(mb.Item(L.T("Konfiguration neu laden"), MenuHelper.Sync, () => ReloadConfig(false)));
-            menu.Items.Add(mb.Item(L.T("Programmordner öffnen"), MenuHelper.Folder, () => OpenFile(_baseDir, false)));
-            menu.Items.Add(mb.Item(L.T("Datenordner öffnen"), MenuHelper.Folder, () => OpenFile(_dataDir, false)));
+            menu.Items.Add(mb.Item(L.T("Programmordner öffnen"), MenuHelper.Folder, () => OpenFile(_baseDir, folder: true)));
+            menu.Items.Add(mb.Item(L.T("Datenordner öffnen"), MenuHelper.Folder, () => OpenFile(_dataDir, folder: true)));
             menu.Closed += (s, e) =>
             {
                 var w = anchor.FindForm() as MainWindow;
@@ -1358,12 +1365,12 @@ namespace MonitorDimmer
             ConfigBackup.Create(_configPath);
             string dir = ConfigBackup.Folder(_configPath);
             try { SafeFile.CreateFolder(dir); } catch { }
-            OpenFile(dir, false);
+            OpenFile(dir, folder: true);
         }
 
-        private void OpenFile(string path, bool withNotepadFallback)
+        private void OpenFile(string path, bool folder)
         {
-            UserStarter.OpenPath(path, withNotepadFallback); // auch mit Adminrechten nur mit normalen Rechten öffnen
+            UserStarter.OpenPath(path, folder); // auch mit Adminrechten nur mit normalen Rechten öffnen
         }
 
         public void ShowBalloon(string text)
@@ -1599,7 +1606,7 @@ namespace MonitorDimmer
 
         private void OpenReleasePage()
         {
-            OpenFile(_available != null && !string.IsNullOrEmpty(_available.PageUrl) ? _available.PageUrl : Updater.ReleasesPage, false);
+            OpenFile(_available != null && !string.IsNullOrEmpty(_available.PageUrl) ? _available.PageUrl : Updater.ReleasesPage, folder: false);
         }
 
         /// <summary>ZIP laden, Hilfsskript starten und beenden; das Skript ersetzt EXE und Liesmich und startet neu.</summary>

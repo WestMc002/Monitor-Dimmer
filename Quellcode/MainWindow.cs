@@ -21,6 +21,9 @@ namespace MonitorDimmer
         public Func<Form, string> Save;
         /// <summary>Seite wird angezeigt bzw. verlassen (z. B. Tastenkürzel abschalten, solange die Seite zu sehen ist).</summary>
         public Action Opened, Closed;
+        /// <summary>Optional (ab 2.114): offene Seite nach „Speichern“ bzw. „Abbrechen“ auf den gespeicherten Stand setzen, statt sie
+        /// neu aufzubauen (kein Flackern, Bildlauf bleibt).</summary>
+        public Action<Form> Reload;
     }
 
     /// <summary>Seite mit Einstellungen: Das Hauptfenster speichert alle geänderten Seiten gemeinsam.</summary>
@@ -496,10 +499,46 @@ namespace MonitorDimmer
             _navSettings.SetBounds(x, bottom - h, w, h);
         }
 
+        // ---------- Seitenwechsel ohne leeres Zwischenbild (ab 2.114) ----------
+        private const int WM_SETREDRAW = 0x000B;
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
+        private int _frozen;
+
+        /// <summary>
+        /// Inhaltsbereich während action nicht zeichnen: Das bisherige Bild bleibt stehen, bis die neue Seite aufgebaut ist, dann
+        /// wird sie in einem Zug gezeichnet. Nur bei sichtbarem Fenster (WM_SETREDRAW schaltet das Fenster sonst sichtbar).
+        /// </summary>
+        private void WithoutRedraw(Action action)
+        {
+            if (_frozen > 0 || !_content.IsHandleCreated || !_content.Visible) { action(); return; }
+            IntPtr h = _content.Handle;
+            _frozen++;
+            SendMessage(h, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+            try { action(); }
+            finally
+            {
+                _frozen--;
+                if (!_content.IsDisposed && _content.IsHandleCreated)
+                {
+                    SendMessage(_content.Handle, WM_SETREDRAW, (IntPtr)1, IntPtr.Zero);
+                    // INVALIDATE | ERASE | ALLCHILDREN | UPDATENOW | FRAME: gleich zeichnen, nicht erst nach weiteren Nachrichten
+                    RedrawWindow(_content.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0004 | 0x0080 | 0x0100 | 0x0400);
+                }
+            }
+        }
+
         /// <summary>Seite zeigen. Die bisherige Seite bleibt mit ihren Änderungen erhalten (nichts wird verworfen).</summary>
         public void ShowPage(PageDef page)
         {
             if (_view != null && _current == page) { _view.Focus(); return; }
+            WithoutRedraw(() => SwitchPage(page));
+        }
+
+        private void SwitchPage(PageDef page)
+        {
             HideView();
             if (_message.Kind != StatusKind.Error && _message.Kind != StatusKind.Warning) ShowMessage("", StatusKind.Info); // Fehler und Warnungen bleiben stehen
             Form f;
@@ -555,7 +594,29 @@ namespace MonitorDimmer
             if (page != null && page.Closed != null) page.Closed();
         }
 
-        /// <summary>Alle Seiten verwerfen (nach Speichern bzw. Abbrechen); die aktuelle Seite wird auf Wunsch frisch geöffnet.</summary>
+        /// <summary>
+        /// Nach „Speichern“ bzw. „Abbrechen“: alle Seiten auf den gespeicherten Stand bringen. Kann die offene Seite ihre Werte
+        /// selbst neu laden, bleibt sie stehen; sonst wird sie neu aufgebaut, ohne dass der Inhalt dazwischen leer ist.
+        /// </summary>
+        private void RefreshViews()
+        {
+            var page = _current;
+            var view = _view;
+            if (page == null || page.Reload == null || view == null || view.IsDisposed)
+            {
+                WithoutRedraw(() => ResetViews(true));
+                return;
+            }
+            foreach (var kv in _views.Where(x => x.Value != view).ToList())
+            {
+                _views.Remove(kv.Key);
+                _content.Controls.Remove(kv.Value);
+                if (!kv.Value.IsDisposed) kv.Value.Dispose();
+            }
+            page.Reload(view);
+        }
+
+        /// <summary>Alle Seiten verwerfen; die aktuelle Seite wird auf Wunsch frisch geöffnet.</summary>
         private void ResetViews(bool reopen)
         {
             var page = _current;
@@ -607,7 +668,7 @@ namespace MonitorDimmer
                 ShowMessage(error, StatusKind.Error);
                 return;
             }
-            ResetViews(true); // Seiten frisch aus der gespeicherten Konfiguration
+            RefreshViews(); // Seiten frisch aus der gespeicherten Konfiguration
             ShowMessage(changed.Count == 1 ? L.F("{0} gespeichert.", changed[0].Text) : L.F("Gespeichert: {0}.", string.Join(", ", changed.Select(x => x.Text))), StatusKind.Success);
         }
 
@@ -615,7 +676,7 @@ namespace MonitorDimmer
         private void DiscardAll()
         {
             bool changed = HasChanges;
-            ResetViews(true);
+            RefreshViews();
             if (changed) ShowMessage(L.T("Änderungen verworfen."), StatusKind.Success);
             else ShowMessage("", StatusKind.Info);
         }
