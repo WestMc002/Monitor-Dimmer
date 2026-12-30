@@ -246,8 +246,10 @@ FEATURES
   message appears and the program does not start.
   Check: actions with an error are shown in red in the list (exe file
   missing, task or power plan does not exist), notices in yellow (service not
-  present - will be skipped, audio device not connected right now). The mouse
-  pointer over the entry shows the reason, the count is shown at the top.
+  present - will be skipped, audio device not connected right now). Programs
+  on the network or behind a link (e.g. OneDrive) are shown in gray with
+  "not checked". The mouse pointer over the entry shows the reason, the count
+  is shown at the top.
   "Copy to" (also via right-click in the list): copy the selected action or
   the whole list to another profile or to all other profiles, always into
   the same list (activation or deactivation). Identical actions that already

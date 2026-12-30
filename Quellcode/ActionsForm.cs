@@ -316,10 +316,13 @@ namespace MonitorDimmer
                 var check = _checker.Check(a);
                 string text = ActionTypes.Describe(a);
                 if (check.Level > 0) text += "   ⚠ " + check.Text;
+                else if (check.Unchecked) text += "   " + check.Text;
                 var item = new ListViewItem(text) { Tag = a, ImageKey = a.Type };
-                item.ToolTipText = (check.Level > 0 ? check.Text + "\r\n\r\n" : "") + (info != null ? info.Hint : "");
+                string reason = check.Unchecked ? L.T("Nicht geprüft: Der Pfad liegt im Netzwerk, hinter einer Verknüpfung (z. B. OneDrive) oder auf einem nicht verfügbaren Laufwerk.") : check.Text;
+                item.ToolTipText = (check.Level > 0 || check.Unchecked ? reason + "\r\n\r\n" : "") + (info != null ? info.Hint : "");
                 if (check.Level == 2) { item.ForeColor = Theme.Map(Color.FromArgb(196, 43, 28)); errors++; }
                 else if (check.Level == 1) { item.ForeColor = Theme.Map(Color.FromArgb(157, 93, 0)); warnings++; }
+                else if (check.Unchecked) item.ForeColor = Ui.Muted;
                 lv.Items.Add(item);
             }
             Cursor = Cursors.Default;
@@ -736,7 +739,14 @@ namespace MonitorDimmer
             using (var d = new OpenFileDialog { Filter = L.T("Programme (*.exe)|*.exe|Alle Dateien (*.*)|*.*"), Title = L.T("Programm auswählen") })
             {
                 string cur = Environment.ExpandEnvironmentVariables(GetValue().Trim('"'));
-                try { if (cur.Length > 0 && Directory.Exists(Path.GetDirectoryName(cur))) d.InitialDirectory = Path.GetDirectoryName(cur); } catch { }
+                try
+                {
+                    // Startordner nur bei lokalem Pfad ohne Umleitung vorgeben, sonst wählt ihn Windows
+                    string dir = cur.Length > 0 ? Path.GetDirectoryName(cur) : null;
+                    bool missing;
+                    if (!string.IsNullOrEmpty(dir) && ActionSeal.SafeToTouch(dir, out missing) && !missing && Directory.Exists(dir)) d.InitialDirectory = dir;
+                }
+                catch { }
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 _value.Text = d.FileName; // auch bei „Programm beenden“ der volle Pfad: beendet wird nur genau dieses Programm
             }

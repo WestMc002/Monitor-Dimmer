@@ -7,6 +7,16 @@ Datum steht im Tooltip des Info-Fensters und unter Eigenschaften > Details
 der EXE. Vorgänger: Monitor Dimmer 1.3.2017.0120
 
 Versionen:
+  2.115          Netzwerkpfade und Pfade hinter Verknüpfungen (z. B.
+                 OneDrive) fasst Monitor Dimmer auf der Seite "Aktionen"
+                 nicht mehr an: Das Programm steht grau mit "nicht geprüft"
+                 in der Liste, "Durchsuchen" beginnt nicht mehr in einem
+                 solchen Ordner. "Ordner öffnen" in der Spieleliste öffnet
+                 solche Pfade nicht und zeigt einen Hinweis.
+                 Mit Administratorrechten bleibt das Fenster beim Öffnen von
+                 Anleitung, Ordnern, Protokoll und Internetseiten bedienbar,
+                 auch wenn Windows nicht antwortet. Nach 15 Sekunden kommt
+                 ein Hinweis, ein zweiter Versuch startet nicht.
   2.114          Kein Flackern mehr beim Speichern und Abbrechen: Die Seite
                  "Allgemein" bleibt stehen, die anderen Seiten bleiben
                  sichtbar, bis sie neu aufgebaut sind. Ebenso beim Wechsel
@@ -582,6 +592,8 @@ WAS IST NEU
   Prüfung: Aktionen mit Fehler stehen rot in der Liste (exe-Datei fehlt,
   Aufgabe oder Energiesparplan gibt es nicht), Hinweise gelb (Dienst nicht
   vorhanden - wird übersprungen, Audiogerät gerade nicht angeschlossen).
+  Programme im Netzwerk oder hinter einer Verknüpfung (z. B. OneDrive)
+  stehen grau mit "nicht geprüft" in der Liste.
   Der Mauszeiger über dem Eintrag zeigt den Grund, oben steht die Anzahl.
   "Kopieren nach" (auch per Rechtsklick in der Liste): die markierte Aktion
   oder die ganze Liste in ein anderes Profil oder alle anderen Profile

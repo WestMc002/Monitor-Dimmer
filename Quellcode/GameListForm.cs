@@ -709,10 +709,21 @@ namespace MonitorDimmer
             string path = Environment.ExpandEnvironmentVariables(sel[0]);
             try
             {
-                if (File.Exists(path)) UserStarter.ShowInFolder(path); // auch mit Adminrechten nur mit normalen Rechten
+                if (path.IndexOfAny(new[] { '\\', '/' }) < 0) return; // nur Dateiname (jeder Ordner)
+                // Netzwerkpfade und Umleitungen nicht anfassen. Bei Platzhaltern zählt der Ordner davor.
+                string known = path;
+                bool network = ActionSeal.IsNetworkPath(path), missing = false;
+                while (!network && !string.IsNullOrEmpty(known) && known.IndexOfAny(new[] { '*', '?' }) >= 0) known = Path.GetDirectoryName(known);
+                if (network || !ActionSeal.SafeToTouch(known, out missing))
+                {
+                    MessageBox.Show(this, L.F("Nicht geprüft und nicht geöffnet:\n{0}\n\nDer Pfad liegt im Netzwerk, hinter einer Verknüpfung (z. B. OneDrive) oder auf einem nicht verfügbaren Laufwerk. Bitte den Ordner selbst im Explorer öffnen.", path),
+                        Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (known == path && !missing && File.Exists(path)) UserStarter.ShowInFolder(path); // auch mit Adminrechten nur mit normalen Rechten
                 else
                 {
-                    string dir = Path.GetDirectoryName(path);
+                    string dir = known == path ? Path.GetDirectoryName(path) : known;
                     while (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) dir = Path.GetDirectoryName(dir);
                     if (!string.IsNullOrEmpty(dir)) UserStarter.OpenPath(dir, folder: true);
                 }

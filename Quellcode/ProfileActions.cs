@@ -1145,7 +1145,7 @@ namespace MonitorDimmer
         public static void OpenUrl(string url)
         {
             if (string.IsNullOrEmpty(url) || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
-            if (Autostart.IsElevated) { OpenElevated(url, "", url); return; }
+            if (Autostart.IsElevated) { ShellOpen.AsNormalUser(url, "", url); return; }
             try { using (Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })) { } }
             catch (Exception ex) { Log.Warn("Seite konnte nicht geöffnet werden: {0}", ex.Message); }
         }
@@ -1153,8 +1153,7 @@ namespace MonitorDimmer
         /// <summary>
         /// Datei, Ordner oder Internetseite mit dem Standardprogramm öffnen. Läuft Monitor Dimmer mit Adminrechten, übernimmt das
         /// die Windows-Oberfläche: Editor, Explorer oder Browser bekommen nur deren normale Rechte. Geht dieser Weg nicht, wird
-        /// nichts geöffnet und der Grund gemeldet (Regel vom 26.12.2026, ab 2.114, Vorlage WindowGrid 1.120, Updater.OpenNormal;
-        /// in 2.113 ersatzweise explorer.exe mit Adminrechten). folder gibt der Aufrufer vor: Mit Adminrechten wird das Ziel nicht
+        /// nichts geöffnet und der Grund gemeldet (ShellOpen.cs, ab 2.115 ohne Warten im Fenster). Im UI-Thread aufrufen. folder gibt der Aufrufer vor: Mit Adminrechten wird das Ziel nicht
         /// abgefragt. Eine Datei ohne Standardprogramm öffnet ohne Adminrechte der Editor.
         /// </summary>
         public static void OpenPath(string path, bool folder)
@@ -1166,7 +1165,7 @@ namespace MonitorDimmer
                 // Ordner mit \ am Ende: sonst könnte Windows eine gleichnamige EXE daneben starten
                 string file = path;
                 if (folder && !file.EndsWith("\\", StringComparison.Ordinal)) file += "\\";
-                OpenElevated(file, "", path);
+                ShellOpen.AsNormalUser(file, "", path);
                 return;
             }
             try
@@ -1187,25 +1186,9 @@ namespace MonitorDimmer
             // fester Pfad, nie über den Suchpfad
             string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
             string args = "/select,\"" + path + "\"";
-            if (Autostart.IsElevated) { OpenElevated(explorer, args, path); return; }
+            if (Autostart.IsElevated) { ShellOpen.AsNormalUser(explorer, args, path); return; }
             try { using (Process.Start(explorer, args)) { } }
             catch (Exception ex) { Log.Warn("Konnte nicht geöffnet werden: {0} - {1}", path, ex.Message); }
-        }
-
-        /// <summary>Mit Adminrechten: über die Windows-Oberfläche öffnen, sonst melden (target = Anzeige). Ohne Ersatzweg.</summary>
-        private static void OpenElevated(string file, string args, string target)
-        {
-            string reason;
-            switch (ShellStart(file, args, Environment.GetFolderPath(Environment.SpecialFolder.Windows), out reason))
-            {
-                case StartOutcome.Started: return;
-                case StartOutcome.Unclear:
-                    MessageBox.Show(L.F("Windows hat noch nicht geantwortet. Vielleicht öffnet sich Folgendes noch:\n{0}\n\nBitte kurz warten, bevor es erneut versucht wird.", target),
-                        "Monitor Dimmer", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
-                    return;
-            }
-            MessageBox.Show(L.F("Monitor Dimmer läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder Monitor Dimmer normal starten.", target, reason),
-                "Monitor Dimmer", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Warning);
         }
 
         /// <summary>
@@ -1443,6 +1426,8 @@ namespace MonitorDimmer
         {
             public int Level;
             public string Text;
+            /// <summary>Nicht angefasst (Netzwerk oder Umleitung): grau, zählt weder als Fehler noch als Hinweis.</summary>
+            public bool Unchecked;
         }
 
         private HashSet<string> _services, _tasks, _plans;
@@ -1487,7 +1472,12 @@ namespace MonitorDimmer
                 switch (a.Type)
                 {
                     case "StartProgram":
-                        return File.Exists(v) ? Ok() : Err(2, L.T("Datei fehlt"));
+                        // leer, ungültig oder kein vollständiger Pfad: startet nie, ohne Zugriff zu erkennen
+                        if (v.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || !Path.IsPathRooted(v)) return Err(2, L.T("Datei fehlt"));
+                        // läuft beim Öffnen der Seite von selbst: Netzwerkpfade und Umleitungen nicht anfassen (ab 2.115)
+                        bool missing;
+                        if (!ActionSeal.SafeToTouch(v, out missing)) return new Result { Text = L.T("nicht geprüft"), Unchecked = true };
+                        return !missing && File.Exists(v) ? Ok() : Err(2, L.T("Datei fehlt"));
                     case "StopService":
                     case "StartService":
                         return Services.Contains(v) ? Ok() : Err(1, L.T("Dienst nicht vorhanden - wird übersprungen"));
